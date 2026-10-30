@@ -59,6 +59,16 @@ Addon-Server, Basisschicht, Addon-Zentrale, Vorlage, VS-Code-Erweiterung und Dok
 - `auftraege/` – erstes Addon: alle Aufträge mit aktuellem Status, seitenweise wie im Client
   (FastLaneReader, Anwendungsfall Auftrag), Leserecht AUFT_AUFTRAG_R.
 
+- MCP für KI-Assistenten (`McpServlet`, `McpWerkzeug`): Ein Addon leitet von `McpServlet` ab, meldet
+  Werkzeuge an (`McpWerkzeug.lesend/schreibend(name, beschreibung, kieselsteinRecht)`) und hängt das Servlet
+  mit `@WebServlet("/mcp")` ein. Gesprochen wird JSON-RPC per POST (MCP „Streamable HTTP", ohne Ereignisstrom).
+  Anmeldung je Aufruf: `Authorization: Basic <benutzer:kennwort>` (Mandant optional `X-Kieselstein-Mandant`,
+  Sprache `X-Kieselstein-Sprache`, Vorgabe de-AT) oder `Bearer <Sitzungsschlüssel>` einer bestehenden Anmeldung;
+  15 Minuten zwischengespeichert. Ohne das Kieselstein-Recht sieht der Benutzer das Werkzeug nicht.
+  Schreibende Werkzeuge sind ab Werk gesperrt; Freigabe je Werkzeug über die Einstellung `mcp_<werkzeug>`
+  (im `einstellungen.properties` des Addons beschreiben). Jeder Aufruf steht im Protokoll, schreibende als Warnung.
+- `Liste.filter(...)` mit `Liste.mandant`, `Liste.gleich`, `Liste.enthaelt` – dieselben Filter wie die Suchfelder im Client.
+
 Anmeldung einmal für alle: Die Zentrale meldet bei Kieselstein an und legt den Sitzungsschlüssel
 in das Cookie `KS_ADDON_SITZUNG` (Pfad `/`). Jedes Addon holt damit dieselbe Anmeldung über
 `TheClientFac.theClientFindByUserLoggedIn` ab, wie die REST-Schnittstelle. Abmelden macht den

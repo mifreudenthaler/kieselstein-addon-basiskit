@@ -81,16 +81,36 @@ public class Sitzung implements Serializable {
      * Kennwort oder Mandant nicht passen.
      */
     public void anmelden(String benutzer, String kennwort, String mandant, Locale sprache) {
+        client = logon(benutzer, kennwort, mandant, sprache);
+        cookieSetzen(client.getIDUser(), -1);
+    }
+
+    /**
+     * Bei Kieselstein anmelden, ohne Browser-Sitzung – für die Zentrale und
+     * für Aufrufe von Programmen (MCP). Wirft {@link AnmeldungAbgelehnt}.
+     */
+    static TheClientDto logon(String benutzer, String kennwort, String mandant, Locale sprache) {
         LogonFac logon = Kieselstein.fassade(LogonFac.class);
         String voll = benutzer + LogonFac.USERNAMEDELIMITER + RECHNER + LogonFac.USERNAMEDELIMITER;
         try {
-            client = logon.logon(voll, Helper.getMD5Hash(benutzer + kennwort).toCharArray(), sprache,
+            return logon.logon(voll, Helper.getMD5Hash(benutzer + kennwort).toCharArray(), sprache,
                     mandant == null || mandant.isBlank() ? null : mandant.trim(),
                     clientVersion(), new Timestamp(System.currentTimeMillis()));
         } catch (Exception e) {
             throw new AnmeldungAbgelehnt(e);
         }
-        cookieSetzen(client.getIDUser(), -1);
+    }
+
+    /** Eine bestehende Kieselstein-Anmeldung über ihren Schlüssel abholen, null wenn ungültig. */
+    static TheClientDto abholen(String schluessel) {
+        if (schluessel == null || schluessel.isBlank()) {
+            return null;
+        }
+        try {
+            return Kieselstein.fassade(TheClientFac.class).theClientFindByUserLoggedIn(schluessel);
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     /** Hat der angemeldete Benutzer dieses Kieselstein-Recht? Geprüft am Server. */
@@ -125,11 +145,7 @@ public class Sitzung implements Serializable {
         if (schluessel == null || schluessel.isBlank()) {
             return;
         }
-        try {
-            client = Kieselstein.fassade(TheClientFac.class).theClientFindByUserLoggedIn(schluessel);
-        } catch (Exception e) {
-            client = null; // abgemeldet oder abgelaufen
-        }
+        client = abholen(schluessel); // null: abgemeldet oder abgelaufen
     }
 
     private static String cookieLesen() {
