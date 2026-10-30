@@ -102,6 +102,16 @@ for jar in "$LIB"/*.jar; do
   cp "$jar" "$MOD/"
   WURZELN+="        <resource-root path=\"$name\"/>"$'\n'
 done
+# 4b. Eigene Schriften wie in Kieselstein: Hat die Installation ein Schriftmodul (modules/fonts, in
+#     kieselstein-standalone.xml als globales Modul vorgesehen), kommt es mit – sonst fehlen in PDFs,
+#     die ein Addon aus Kieselstein-Belegen erzeugt, die Schriften des Hauses.
+for jar in "$KS"/dist/wildfly-*/modules/fonts/main/*.jar; do
+  [ -f "$jar" ] || continue
+  name=$(basename "$jar")
+  cp "$jar" "$MOD/"
+  WURZELN+="        <resource-root path=\"$name\"/>"$'\n'
+  echo "Schriften aus Kieselstein übernommen: $name"
+done
 awk -v wurzeln="$WURZELN" '/@WURZELN@/ { printf "%s", wurzeln; next } { print }' "$HIER/module.xml" > "$MOD/module.xml"
 echo "$KS_VERSION" > "$ADDONS/config/kieselstein-version"
 

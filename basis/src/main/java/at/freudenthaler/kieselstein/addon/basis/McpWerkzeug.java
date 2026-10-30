@@ -25,10 +25,13 @@ import com.lp.server.system.service.TheClientDto;
  */
 public final class McpWerkzeug {
 
-    /** Was das Werkzeug tut. Das Ergebnis wird als JSON an das Sprachmodell gegeben. */
+    /**
+     * Was das Werkzeug tut. Das Ergebnis ist JSON ({@link JsonValue}) für das
+     * Sprachmodell oder eine {@link McpDatei}, etwa ein PDF.
+     */
     @FunctionalInterface
     public interface Ausfuehrung {
-        JsonValue ausfuehren(Argumente argumente, TheClientDto client) throws Exception;
+        Object ausfuehren(Argumente argumente, TheClientDto client) throws Exception;
     }
 
     private final String name;

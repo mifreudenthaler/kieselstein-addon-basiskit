@@ -23,7 +23,7 @@ JDK=${ADDON_JDK:-}
 [ -n "$JDK" ] || JDK=$(ls -d "$HOME"/.kieselstein/jdk/*jdk21* 2>/dev/null | head -1 || true)
 [ -n "$JDK" ] && export JAVA_HOME="$JDK"
 NAECHSTE=${NAECHSTE_STUFE_URL:-${PRODUKTION_URL:-}}
-export JAVA_OPTS="-Xms64m -Xmx1024m --enable-preview -Djava.net.preferIPv4Stack=true -Dfile.encoding=UTF8 \
+export JAVA_OPTS="-Xms64m -Xmx1024m --enable-preview -Djava.awt.headless=true -Djava.net.preferIPv4Stack=true -Dfile.encoding=UTF8 \
  -Dkieselstein.addons.deployments=$ADDONS/deployments \
  -Dkieselstein.addons.dir=$ADDONS \
  -Dkieselstein.addons.stufe=${STUFE:-test} \

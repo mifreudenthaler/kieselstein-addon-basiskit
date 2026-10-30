@@ -236,7 +236,9 @@ public abstract class McpServlet extends HttpServlet {
                         ? params.getJsonObject("arguments") : JsonValue.EMPTY_JSON_OBJECT;
         long t0 = System.nanoTime();
         try {
-            JsonValue ergebnis = w.getAusfuehrung().ausfuehren(new McpWerkzeug.Argumente(argumente), client);
+            Object roh = w.getAusfuehrung().ausfuehren(new McpWerkzeug.Argumente(argumente), client);
+            McpDatei datei = roh instanceof McpDatei ? (McpDatei) roh : null;
+            JsonValue ergebnis = datei != null ? datei.getInfo() : (JsonValue) roh;
             long ms = (System.nanoTime() - t0) / 1_000_000;
             String eintrag = "MCP " + name + " (" + ms + " ms) " + kurz(argumente.toString());
             if (w.isSchreibt()) {
@@ -244,9 +246,19 @@ public abstract class McpServlet extends HttpServlet {
             } else {
                 Protokoll.info(eintrag);
             }
+            JsonArrayBuilder inhalt = Json.createArrayBuilder().add(Json.createObjectBuilder()
+                    .add("type", "text").add("text", ergebnis.toString()));
+            if (datei != null) {
+                // MCP „eingebettete Ressource": die Datei selbst, Base64 im blob
+                inhalt.add(Json.createObjectBuilder()
+                        .add("type", "resource")
+                        .add("resource", Json.createObjectBuilder()
+                                .add("uri", "kieselstein://" + addon() + "/" + java.net.URLEncoder.encode(datei.getName(), StandardCharsets.UTF_8).replace("+", "%20"))
+                                .add("mimeType", datei.getMimeType())
+                                .add("blob", Base64.getEncoder().encodeToString(datei.getInhalt()))));
+            }
             JsonObjectBuilder b = Json.createObjectBuilder()
-                    .add("content", Json.createArrayBuilder().add(Json.createObjectBuilder()
-                            .add("type", "text").add("text", ergebnis.toString())))
+                    .add("content", inhalt)
                     .add("isError", false);
             if (ergebnis.getValueType() == JsonValue.ValueType.OBJECT) {
                 b.add("structuredContent", ergebnis);
@@ -254,7 +266,8 @@ public abstract class McpServlet extends HttpServlet {
             return b.build();
         } catch (McpWerkzeug.UngueltigeEingabe e) {
             return werkzeugFehler(e.getMessage());
-        } catch (Exception e) {
+        } catch (Exception | Error e) {
+            // auch Error (etwa AWT ohne Bildschirm): der Assistent soll eine Antwort lesen, keine HTML-Fehlerseite
             Protokoll.fehler("MCP " + name + " gescheitert: " + kurz(argumente.toString()), e);
             return werkzeugFehler(meldung(e));
         }
