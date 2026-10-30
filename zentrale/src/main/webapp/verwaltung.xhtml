@@ -242,8 +242,14 @@
                     </p:dialog>
 
                     <!-- ============ Dialog: Einstellungen ============ -->
+                    <!-- Viele Einstellungen passen nicht auf den Bildschirm: Der Inhalt scrollt,
+                         Kopf und Speichern bleiben sichtbar (30.10.2026, Angebote-Addon mit 8 Werkzeugen). -->
+                    <style>
+                        .ks-einstellungen-dlg { max-height: calc(100vh - 32px); display: flex; flex-direction: column; }
+                        .ks-einstellungen-dlg .ui-dialog-content { overflow-y: auto; max-height: calc(100vh - 140px); }
+                    </style>
                     <p:dialog id="einst" widgetVar="einstDlg" header="Einstellungen – #{verwaltung.gewaehltTitel}" modal="true" width="680"
-                              resizable="false" styleClass="ks-einstellungen-dlg">
+                              resizable="false" fitViewport="true" styleClass="ks-einstellungen-dlg">
                         <h:panelGroup id="einstInhalt" layout="block">
                             <p class="ks-klein" style="margin-top:0">
                                 Gilt nur für diesen Addon-Server (#{verwaltung.stufe}). Leer gelassen gilt die Vorgabe des Addons.
