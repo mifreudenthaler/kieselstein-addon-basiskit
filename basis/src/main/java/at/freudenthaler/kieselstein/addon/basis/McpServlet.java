@@ -54,6 +54,7 @@ public abstract class McpServlet extends HttpServlet {
     private static final long ANMELDUNG_GILT_MS = 15 * 60 * 1000L;
 
     private final Map<String, McpWerkzeug> werkzeuge = new LinkedHashMap<>();
+    private final java.util.List<McpRessource> ressourcen = new java.util.ArrayList<>();
     private final Map<String, Anmeldung> anmeldungen = new ConcurrentHashMap<>();
 
     /** Der Name des Addons – für Einstellungen und Serverkennung, z. B. „angebote". */
@@ -70,6 +71,14 @@ public abstract class McpServlet extends HttpServlet {
     /** Ein Satz für das Sprachmodell: wofür dieser Server da ist. */
     protected String anleitung() {
         return null;
+    }
+
+    /** Eine Ressource mit Adressvorlage anmelden (resources/read, auf Wunsch mit Vorschlägen beim Tippen). */
+    protected final void anmelden(McpRessource r) {
+        if (r.getLesen() == null) {
+            throw new IllegalStateException("Ressource ohne Lesen: " + r.getVorlage());
+        }
+        ressourcen.add(r);
     }
 
     protected final void anmelden(McpWerkzeug w) {
@@ -175,6 +184,14 @@ public abstract class McpServlet extends HttpServlet {
                 return ergebnis(id, werkzeugListe(client));
             case "tools/call":
                 return ergebnis(id, aufrufen(params, client));
+            case "resources/list":
+                return ergebnis(id, Json.createObjectBuilder().add("resources", Json.createArrayBuilder()).build());
+            case "resources/templates/list":
+                return ergebnis(id, vorlagenListe(client));
+            case "resources/read":
+                return ressourceLesen(id, params, client);
+            case "completion/complete":
+                return ergebnis(id, vervollstaendigen(params, client));
             default:
                 return fehler(id, -32601, "Unbekannte Methode: " + methode);
         }
@@ -190,8 +207,11 @@ public abstract class McpServlet extends HttpServlet {
         }
         JsonObjectBuilder b = Json.createObjectBuilder()
                 .add("protocolVersion", version)
-                .add("capabilities", Json.createObjectBuilder()
-                        .add("tools", Json.createObjectBuilder().add("listChanged", false)))
+                .add("capabilities", ressourcen.isEmpty()
+                        ? Json.createObjectBuilder().add("tools", Json.createObjectBuilder().add("listChanged", false))
+                        : Json.createObjectBuilder().add("tools", Json.createObjectBuilder().add("listChanged", false))
+                                .add("resources", Json.createObjectBuilder().add("listChanged", false))
+                                .add("completions", Json.createObjectBuilder()))
                 .add("serverInfo", Json.createObjectBuilder()
                         .add("name", "kieselstein-" + addon())
                         .add("version", version()));
@@ -238,7 +258,9 @@ public abstract class McpServlet extends HttpServlet {
         try {
             Object roh = w.getAusfuehrung().ausfuehren(new McpWerkzeug.Argumente(argumente), client);
             McpDatei datei = roh instanceof McpDatei ? (McpDatei) roh : null;
-            JsonValue ergebnis = datei != null ? datei.getInfo() : (JsonValue) roh;
+            McpVerweis verweis = roh instanceof McpVerweis ? (McpVerweis) roh : null;
+            JsonValue ergebnis = datei != null ? datei.getInfo() : verweis != null
+                    ? Json.createObjectBuilder(verweis.getInfo()).add("uri", verweis.getUri()).build() : (JsonValue) roh;
             long ms = (System.nanoTime() - t0) / 1_000_000;
             String eintrag = "MCP " + name + " (" + ms + " ms) " + kurz(argumente.toString());
             if (w.isSchreibt()) {
@@ -257,6 +279,14 @@ public abstract class McpServlet extends HttpServlet {
                                 .add("mimeType", datei.getMimeType())
                                 .add("blob", Base64.getEncoder().encodeToString(datei.getInhalt()))));
             }
+            if (verweis != null) {
+                // MCP resource_link: nur die Adresse – der Inhalt wird beim Öffnen frisch geholt
+                inhalt.add(Json.createObjectBuilder()
+                        .add("type", "resource_link")
+                        .add("uri", verweis.getUri())
+                        .add("name", verweis.getName())
+                        .add("mimeType", verweis.getMimeType()));
+            }
             JsonObjectBuilder b = Json.createObjectBuilder()
                     .add("content", inhalt)
                     .add("isError", false);
@@ -271,6 +301,91 @@ public abstract class McpServlet extends HttpServlet {
             Protokoll.fehler("MCP " + name + " gescheitert: " + kurz(argumente.toString()), e);
             return werkzeugFehler(meldung(e));
         }
+    }
+
+    // ------------------------------------------------------------- Ressourcen
+
+    private JsonObject vorlagenListe(TheClientDto client) {
+        JsonArrayBuilder liste = Json.createArrayBuilder();
+        for (McpRessource r : ressourcen) {
+            if (!hatRecht(r.getRecht(), client)) {
+                continue;
+            }
+            liste.add(Json.createObjectBuilder()
+                    .add("uriTemplate", r.getVorlage())
+                    .add("name", r.getName())
+                    .add("title", r.getTitel())
+                    .add("description", r.getBeschreibung())
+                    .add("mimeType", r.getMimeType()));
+        }
+        return Json.createObjectBuilder().add("resourceTemplates", liste).build();
+    }
+
+    private JsonObject ressourceLesen(JsonValue id, JsonObject params, TheClientDto client) {
+        String uri = params.getString("uri", "");
+        for (McpRessource r : ressourcen) {
+            Map<String, String> werte = r.werte(uri);
+            if (werte == null) {
+                continue;
+            }
+            if (!hatRecht(r.getRecht(), client)) {
+                return fehler(id, -32002, "Dem Benutzer fehlt das Kieselstein-Recht " + r.getRecht());
+            }
+            long t0 = System.nanoTime();
+            try {
+                McpDatei d = r.getLesen().lesen(werte, client);
+                Protokoll.info("MCP lesen " + uri + " (" + (System.nanoTime() - t0) / 1_000_000 + " ms)");
+                return ergebnis(id, Json.createObjectBuilder().add("contents", Json.createArrayBuilder()
+                        .add(Json.createObjectBuilder()
+                                .add("uri", uri)
+                                .add("mimeType", d.getMimeType())
+                                .add("blob", Base64.getEncoder().encodeToString(d.getInhalt())))).build());
+            } catch (McpWerkzeug.UngueltigeEingabe e) {
+                return fehler(id, -32002, e.getMessage());
+            } catch (Exception | Error e) {
+                Protokoll.fehler("MCP lesen " + uri + " gescheitert", e);
+                return fehler(id, -32603, meldung(e));
+            }
+        }
+        return fehler(id, -32002, "Unbekannte Ressource: " + uri);
+    }
+
+    /**
+     * Vorschläge beim Tippen (completion/complete für eine Adressvorlage).
+     * Neben den Werten ({@code values}, wie MCP sie kennt) gehen Titel und
+     * Zusammenhang je Wert mit ({@code eintraege}) – andere Clients übergehen das.
+     */
+    private JsonObject vervollstaendigen(JsonObject params, TheClientDto client) {
+        JsonObject ref = params.containsKey("ref") ? params.getJsonObject("ref") : JsonValue.EMPTY_JSON_OBJECT;
+        JsonObject arg = params.containsKey("argument") ? params.getJsonObject("argument") : JsonValue.EMPTY_JSON_OBJECT;
+        String vorlage = ref.getString("uri", "");
+        JsonArrayBuilder werte = Json.createArrayBuilder();
+        JsonArrayBuilder eintraege = Json.createArrayBuilder();
+        int anzahl = 0;
+        for (McpRessource r : ressourcen) {
+            if (!r.getVorlage().equals(vorlage) || r.getVorschlaege() == null || !hatRecht(r.getRecht(), client)) {
+                continue;
+            }
+            try {
+                for (McpRessource.Vorschlag v : r.getVorschlaege().vorschlagen(arg.getString("name", ""), arg.getString("value", ""), client)) {
+                    if (anzahl >= 100) {
+                        break;
+                    }
+                    werte.add(v.wert);
+                    eintraege.add(Json.createObjectBuilder()
+                            .add("wert", v.wert)
+                            .add("uri", r.adresse(arg.getString("name", ""), v.wert))
+                            .add("titel", v.titel == null ? v.wert : v.titel)
+                            .add("beschreibung", v.beschreibung == null ? "" : v.beschreibung));
+                    anzahl++;
+                }
+            } catch (Exception e) {
+                Protokoll.warnung("MCP Vorschläge " + vorlage + ": " + e.getMessage());
+            }
+        }
+        return Json.createObjectBuilder().add("completion", Json.createObjectBuilder()
+                .add("values", werte).add("total", anzahl).add("hasMore", false)
+                .add("eintraege", eintraege)).build();
     }
 
     /** Die Begründung von Kieselstein, so kurz wie möglich. */
