@@ -71,7 +71,7 @@ function modell(umgebung, zustaende, projekte, hilfe) {
         return {
           stufe: st, da: true, version: p.version, commit: p.commit + (p.geaendert ? '+' : ''),
           text: kuerzen(p.log[0]?.text || '', 70), klasse: 'halt', ohneKennung: !p.kennung,
-          hinweis: !p.commit ? 'kein Git-Repo – Stand nicht vergleichbar' : p.geaendert ? 'mit ungesicherten Änderungen' : (p.kennung ? '' : 'Bau schreibt noch keinen Commit ins Paket'),
+          hinweis: !p.commit ? (p.mitGit ? 'noch kein Commit – Stand nicht vergleichbar' : 'kein Git – Stand nicht vergleichbar') : p.geaendert ? 'mit ungesicherten Änderungen' : (p.kennung ? '' : 'Bau schreibt noch keinen Commit ins Paket'),
         };
       }
       const z = zustaende.get(st);

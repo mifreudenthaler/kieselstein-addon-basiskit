@@ -142,14 +142,15 @@ function projekt(ordner) {
   // die Vorlage für neue Addons ist kein Addon; die Zentrale kommt mit dem Basiskit, nicht als Projekt
   if (!datei || datei.includes('__') || datei === 'zentrale.war') return null;
   const version = (gradle.match(/^version\s*=\s*['"]([^'"]+)['"]/m) || [])[1] || '';
-  const commit = git(ordner, 'rev-parse', '--short=7', 'HEAD') || ''; // ohne Git-Repo: leer
+  const commit = git(ordner, 'rev-parse', '--short=7', 'HEAD') || ''; // ohne Git oder ohne Commit: leer
+  const mitGit = git(ordner, 'rev-parse', '--git-dir') !== null;
   const geaendert = Boolean(git(ordner, 'status', '--porcelain', '--untracked-files=no'));
   const log = (git(ordner, 'log', '-20', '--format=%h|%ct|%s') || '').split('\n').filter(Boolean).map((l) => {
     const [h, t, ...rest] = l.split('|');
     return { commit: h, zeit: Number(t) * 1000, text: rest.join('|') };
   });
   return {
-    name: datei.replace(/\.war$/, ''), datei, ordner, version, commit, geaendert, log,
+    name: datei.replace(/\.war$/, ''), datei, ordner, version, commit, geaendert, log, mitGit,
     kennung: gradle.includes('commit:'), // schreibt der Bau den Commit ins Paket?
   };
 }

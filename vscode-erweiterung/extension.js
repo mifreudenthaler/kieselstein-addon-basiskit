@@ -165,7 +165,7 @@ class Serveransicht {
     if (knoten.art === 'projekt') {
       const p = knoten.p;
       const t = new vscode.TreeItem(p.name, vscode.TreeItemCollapsibleState.None);
-      t.description = `${p.version}${p.commit ? ` · ${p.commit}${p.geaendert ? '+' : ''}` : ' · ohne Git'}`;
+      t.description = `${p.version}${p.commit ? ` · ${p.commit}${p.geaendert ? '+' : ''}` : p.mitGit ? ' · noch kein Commit' : ' · ohne Git'}`;
       t.tooltip = `${p.ordner}\n${p.log[0]?.text || ''}${p.geaendert ? '\nmit ungesicherten Änderungen' : ''}\nKlick öffnet das Projekt`;
       t.iconPath = new vscode.ThemeIcon(p.geaendert ? 'git-commit' : 'pass', p.geaendert ? new vscode.ThemeColor('editorWarning.foreground') : undefined);
       t.command = { command: 'kieselsteinAddon.projektOeffnen', title: 'Projekt öffnen', arguments: [p.name] };
