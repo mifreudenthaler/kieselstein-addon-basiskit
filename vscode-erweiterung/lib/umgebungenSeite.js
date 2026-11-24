@@ -1,6 +1,6 @@
 'use strict';
 /*
- * Die Seite „Addon-Umgebungen": je Kunde eine Tabelle, Addons in den Zeilen, Lokal und
+ * Die Seite „Tool-Umgebungen": je Kunde eine Tabelle, Tools in den Zeilen, Lokal und
  * die Stufen der Kette in den Spalten, dazwischen die Knöpfe zum Weitergeben und Holen.
  *
  * modell() ist eine reine Funktion aus Umgebungen, Server-Zuständen und Projekten – sie
@@ -9,7 +9,7 @@
  */
 const NAME = { lokal: 'Lokal', entwicklung: 'Entwicklung', test: 'Test', produktion: 'Produktion' };
 
-/** Gehört eine Archivdatei zu diesem Addon? (name.war.vor-…, name-0.3.0-….war, name-alt-….war) */
+/** Gehört eine Archivdatei zu diesem Tool? (name.war.vor-…, name-0.3.0-….war, name-alt-….war) */
 function archivVon(datei, name) {
   return datei === `${name}.war` || datei.startsWith(`${name}.war.`) || new RegExp(`^${name.replace(/[-.]/g, '\\$&')}-(\\d|alt)`).test(datei);
 }
@@ -34,7 +34,7 @@ function derselbe(a, b) {
  * @param umgebung   { kunde, server: [...] }
  * @param zustaende  Map stufe → Ergebnis von umgebungen.zustand()
  * @param projekte   Ergebnis von projekteFinden()
- * @param hilfe      { vergleich(projekt, commit), abstand(projekt, commit), zentraleLokal: {version} | null }
+ * @param hilfe      { vergleich(projekt, commit), abstand(projekt, commit), toolboxLokal: {version} | null }
  */
 function modell(umgebung, zustaende, projekte, hilfe) {
   const stufen = ['lokal', ...umgebung.server.map((x) => x.stufe)];
@@ -44,27 +44,28 @@ function modell(umgebung, zustaende, projekte, hilfe) {
     const z = zustaende.get(st) || { erreichbar: false, fehler: 'noch nicht geprüft' };
     return {
       stufe: st, name: NAME[st], ort: srv.ssh || 'diese Maschine', adresse: srv.adresse, erreichbar: z.erreichbar,
-      fehler: z.erreichbar ? (z.installiert ? (z.laeuft ? null : 'Addon-Server steht') : 'Basiskit nicht eingerichtet') : z.fehler,
+      fehler: z.erreichbar ? (z.alt ? 'noch nicht umgezogen (addons/zentrale)' : z.installiert ? (z.laeuft ? null : 'Tool-Server steht') : 'Basiskit nicht eingerichtet') : z.fehler,
       stufeFalsch: z.erreichbar && z.stufe && z.stufe !== st ? z.stufe : null,
+      alt: Boolean(z.erreichbar && z.alt),
       geprueft: z.geprueft || null, kieselstein: z.kieselstein || null,
     };
   });
 
   const namen = new Set(projekte.map((p) => p.name));
-  for (const z of zustaende.values()) for (const n of Object.keys(z.addons || {})) if (n !== 'zentrale') namen.add(n);
+  for (const z of zustaende.values()) for (const n of Object.keys(z.tools || {})) if (n !== 'toolbox') namen.add(n);
 
   const zeilen = [];
-  // Zentrale zuerst: kommt mit dem Basiskit, nicht aus einem Projekt
-  zeilen.push(zeile('zentrale', true));
+  // Toolbox zuerst: kommt mit dem Basiskit, nicht aus einem Projekt
+  zeilen.push(zeile('toolbox', true));
   for (const n of [...namen].sort()) zeilen.push(zeile(n, false));
   return { kunde: umgebung.kunde, ausServerliste: Boolean(umgebung.ausServerliste), spalten, zeilen };
 
-  function zeile(name, istZentrale) {
-    const p = istZentrale ? null : projekte.find((x) => x.name === name) || null;
+  function zeile(name, istToolbox) {
+    const p = istToolbox ? null : projekte.find((x) => x.name === name) || null;
     const zellen = stufen.map((st) => {
       if (st === 'lokal') {
-        if (istZentrale) {
-          const zl = hilfe.zentraleLokal;
+        if (istToolbox) {
+          const zl = hilfe.toolboxLokal;
           return zl ? { stufe: st, da: true, version: zl.version, text: 'Basiskit der Erweiterung', klasse: 'halt' } : { stufe: st, da: false, text: 'kein Paket', klasse: 'leer' };
         }
         if (!p) return { stufe: st, da: false, text: 'kein Projekt hier', klasse: 'leer' };
@@ -76,7 +77,7 @@ function modell(umgebung, zustaende, projekte, hilfe) {
       }
       const z = zustaende.get(st);
       if (!z || !z.erreichbar) return { stufe: st, da: false, unbekannt: true, text: 'nicht erreichbar', klasse: 'weg' };
-      const a = z.addons[name];
+      const a = z.tools[name];
       const archiv = (z.archiv || []).filter((x) => archivVon(x.datei, name));
       if (!a) return { stufe: st, da: false, text: 'nicht installiert', klasse: 'leer', archiv };
       const srv = umgebung.server.find((x) => x.stufe === st);
@@ -86,8 +87,8 @@ function modell(umgebung, zustaende, projekte, hilfe) {
       if (a.zustand === 'abgeschaltet') return { ...zelle, klasse: 'leer', text: 'abgeschaltet' };
       if (a.zustand === 'startet') return { ...zelle, klasse: 'knapp', text: 'startet …' };
       if (a.zustand === 'live') return { ...zelle, klasse: 'knapp', text: 'Live-Modus' };
-      if (istZentrale) {
-        const zl = hilfe.zentraleLokal;
+      if (istToolbox) {
+        const zl = hilfe.toolboxLokal;
         const gleich = zl && zl.version === a.version;
         return { ...zelle, klasse: gleich ? 'halt' : 'knapp', text: gleich ? 'läuft, aktuell' : `läuft${zl ? `, Basiskit ${zl.version} verfügbar` : ''}` };
       }
@@ -112,10 +113,11 @@ function modell(umgebung, zustaende, projekte, hilfe) {
       const lSp = spalten[i];
       const rSp = spalten[i + 1];
       const u = { von: l.stufe, nach: r.stufe, weiter: null, holen: null, gleich: false, gesperrt: null };
-      if (l.da && r.da && (istZentrale ? l.version === r.version : derselbe(l, r) || (l.stufe === 'lokal' && r.klasse === 'halt'))) u.gleich = true;
+      if (l.da && r.da && (istToolbox ? l.version === r.version : derselbe(l, r) || (l.stufe === 'lokal' && r.klasse === 'halt'))) u.gleich = true;
       if (!rSp.erreichbar || (lSp.stufe !== 'lokal' && !lSp.erreichbar)) { uebergaenge.push(u); continue; }
       if (rSp.stufeFalsch) { u.gesperrt = `Server meldet Stufe „${rSp.stufeFalsch}"`; uebergaenge.push(u); continue; }
-      if (istZentrale) {
+      if (rSp.alt || lSp.alt) { u.gesperrt = 'erst auf Basiskit 0.3 umziehen'; uebergaenge.push(u); continue; }
+      if (istToolbox) {
         // Basiskit kommt immer aus der Erweiterung, in jede Stufe
         if (l.stufe === 'lokal' && l.da && !u.gleich) u.weiter = `Basiskit ${l.version} → ${rSp.name}`;
       } else if (l.da && !u.gleich) {
@@ -123,11 +125,11 @@ function modell(umgebung, zustaende, projekte, hilfe) {
         else if (r.stufe === 'produktion' && l.zustand !== 'laeuft') u.gesperrt = `→ ${rSp.name} erst, wenn es in ${lSp.name} läuft`;
         else u.weiter = `→ ${rSp.name}`;
       }
-      if (!istZentrale && l.stufe !== 'lokal' && r.da && !u.gleich && r.zustand === 'laeuft') u.holen = `← aus ${rSp.name}`;
+      if (!istToolbox && l.stufe !== 'lokal' && r.da && !u.gleich && r.zustand === 'laeuft') u.holen = `← aus ${rSp.name}`;
       uebergaenge.push(u);
     }
     // Basiskit auch dort anbieten, wo die Nachbarspalte schon gleich ist (z. B. Lokal = Test, Produktion älter)
-    if (istZentrale && zellen[0].da) {
+    if (istToolbox && zellen[0].da) {
       for (let i = 1; i < uebergaenge.length; i++) {
         const r = zellen[i + 1];
         if (!uebergaenge[i].weiter && spalten[i + 1].erreichbar && (!r.da || r.version !== zellen[0].version)) {
@@ -136,8 +138,8 @@ function modell(umgebung, zustaende, projekte, hilfe) {
       }
     }
     // „hier": in mindestens einer Stufe dieser Umgebung installiert (oder im Archiv) – sonst nur auf dieser Maschine
-    const hier = istZentrale || zellen.some((c) => c.stufe !== 'lokal' && (c.da || (c.archiv && c.archiv.length)));
-    return { name, zentrale: istZentrale, hier, titel: istZentrale ? 'Zentrale' : name, untertitel: istZentrale ? 'Basiskit' : (p ? '' : 'nur am Server'), zellen, uebergaenge };
+    const hier = istToolbox || zellen.some((c) => c.stufe !== 'lokal' && (c.da || (c.archiv && c.archiv.length)));
+    return { name, toolbox: istToolbox, hier, titel: istToolbox ? 'Toolbox' : name, untertitel: istToolbox ? 'Basiskit' : (p ? '' : 'nur am Server'), zellen, uebergaenge };
   }
 }
 
@@ -163,7 +165,7 @@ function datum(ms) {
  */
 function html(zustand, { nonce = '', csp = '' } = {}) {
   const m = zustand.modell;
-  const kopf = `<div class="kopf"><h1>Addon-Umgebungen</h1>
+  const kopf = `<div class="kopf"><h1>Tool-Umgebungen</h1>
     <div class="kunden">${zustand.kunden.map((k) => `<button class="kunde${k === zustand.aktiv ? ' an' : ''}" data-tun="kunde" data-kunde="${esc(k)}">${esc(k)}</button>`).join('')}
       <button class="kunde neu" data-tun="eintragen">+ Umgebung</button>${zustand.kunden.length ? '<button class="kunde neu" data-tun="bearbeiten" title="Server der Umgebungen bearbeiten (Einstellungen)">Bearbeiten</button>' : ''}</div>
     <span class="geprueft">${zustand.laedt ? '<span class="dreher"></span> prüfe die Server …' : m ? `live geprüft <b>${uhr(Math.max(...m.spalten.map((x) => x.geprueft || 0)))}</b> · ${m.spalten.filter((x) => x.stufe !== 'lokal' && x.erreichbar).length} von ${m.spalten.length - 1} Servern erreichbar` : ''}
@@ -174,19 +176,19 @@ function html(zustand, { nonce = '', csp = '' } = {}) {
   const meldungen = (zustand.meldungen || []).map((x) => `<div class="meldung ${esc(x.art)}">${esc(x.text)}</div>`).join('');
   let tabelle = '';
   if (m) {
-    const kopfzeile = `<tr><th>Addon</th>${m.spalten.map((sp, i) => `${i ? '<th class="zw"></th>' : ''}<th class="${sp.erreichbar ? '' : 'aus'}">${esc(sp.name)}<span class="ort">${esc(sp.ort)}</span>${sp.kieselstein ? `<span class="ort">Kieselstein ${esc(sp.kieselstein)}</span>` : ''}${sp.fehler ? `<span class="ort warn">${esc(sp.fehler)}</span>` : ''}${sp.stufeFalsch ? `<span class="ort warn">meldet Stufe „${esc(sp.stufeFalsch)}"</span>` : ''}</th>`).join('')}</tr>`;
-    const reihe = (z) => `<tr class="${z.zentrale ? 'zentrale' : ''}"><td class="name">${z.zentrale || !z.zellen[0].da ? esc(z.titel) : `<a href="#" data-tun="projekt" data-addon="${esc(z.name)}" title="Projekt öffnen">${esc(z.titel)}</a>`}${z.untertitel ? `<small>${esc(z.untertitel)}</small>` : ''}</td>${z.zellen.map((c, i) => {
+    const kopfzeile = `<tr><th>Tool</th>${m.spalten.map((sp, i) => `${i ? '<th class="zw"></th>' : ''}<th class="${sp.erreichbar ? '' : 'aus'}">${esc(sp.name)}<span class="ort">${esc(sp.ort)}</span>${sp.kieselstein ? `<span class="ort">Kieselstein ${esc(sp.kieselstein)}</span>` : ''}${sp.fehler ? `<span class="ort warn">${esc(sp.fehler)}</span>` : ''}${sp.stufeFalsch ? `<span class="ort warn">meldet Stufe „${esc(sp.stufeFalsch)}"</span>` : ''}</th>`).join('')}</tr>`;
+    const reihe = (z) => `<tr class="${z.toolbox ? 'toolbox' : ''}"><td class="name">${z.toolbox || !z.zellen[0].da ? esc(z.titel) : `<a href="#" data-tun="projekt" data-tool="${esc(z.name)}" title="Projekt öffnen">${esc(z.titel)}</a>`}${z.untertitel ? `<small>${esc(z.untertitel)}</small>` : ''}</td>${z.zellen.map((c, i) => {
       const u = i ? z.uebergaenge[i - 1] : null;
-      const zw = u ? `<td class="zw">${u.gleich ? '<span class="gleich" title="gleicher Stand">=</span>' : ''}${u.weiter ? `<button class="haupt klein" data-tun="weiter" data-addon="${esc(z.name)}" data-von="${u.von}" data-nach="${u.nach}" ${zustand.laeuft ? 'disabled' : ''}>${esc(u.weiter)}</button>` : ''}${u.holen ? `<button class="still klein" data-tun="holen" data-addon="${esc(z.name)}" data-von="${u.nach}" data-nach="${u.von}" ${zustand.laeuft ? 'disabled' : ''}>${esc(u.holen)}</button>` : ''}${u.gesperrt ? `<span class="gesperrt">${esc(u.gesperrt)}</span>` : ''}</td>` : '';
+      const zw = u ? `<td class="zw">${u.gleich ? '<span class="gleich" title="gleicher Stand">=</span>' : ''}${u.weiter ? `<button class="haupt klein" data-tun="weiter" data-tool="${esc(z.name)}" data-von="${u.von}" data-nach="${u.nach}" ${zustand.laeuft ? 'disabled' : ''}>${esc(u.weiter)}</button>` : ''}${u.holen ? `<button class="still klein" data-tun="holen" data-tool="${esc(z.name)}" data-von="${u.nach}" data-nach="${u.von}" ${zustand.laeuft ? 'disabled' : ''}>${esc(u.holen)}</button>` : ''}${u.gesperrt ? `<span class="gesperrt">${esc(u.gesperrt)}</span>` : ''}</td>` : '';
       const kennung = c.commit ? `<span class="c">${esc(c.commit)}</span>` : c.sha ? `<span class="c" title="Prüfsumme – das Paket trägt keinen Commit">#${esc(c.sha.slice(0, 7))}</span>` : '';
-      const wahl = c.stufe !== 'lokal' && m.spalten.find((x) => x.stufe === c.stufe)?.erreichbar && !z.zentrale;
-      return `${zw}<td class="zelle${wahl ? ' wahl' : ''}" ${wahl ? `data-tun="version" data-addon="${esc(z.name)}" data-stufe="${c.stufe}" title="Version wählen …"` : ''}>
+      const wahl = c.stufe !== 'lokal' && m.spalten.find((x) => x.stufe === c.stufe)?.erreichbar && !z.toolbox;
+      return `${zw}<td class="zelle${wahl ? ' wahl' : ''}" ${wahl ? `data-tun="version" data-tool="${esc(z.name)}" data-stufe="${c.stufe}" title="Version wählen …"` : ''}>
         <div class="zeile1"><span class="p ${c.klasse}"></span>${c.version ? `<span class="v">${esc(c.version)}</span>` : ''}${kennung}${c.url && c.zustand === 'laeuft' ? `<a class="link" href="#" data-tun="link" data-url="${esc(c.url)}" title="${esc(c.url)}">öffnen ↗</a>` : ''}</div>
         <div class="t">${esc(c.text)}${c.zeit ? ` · seit ${datum(c.zeit)}` : ''}</div>${c.hinweis ? `<div class="t hinweis">${esc(c.hinweis)}</div>` : ''}${c.archiv && c.archiv.length ? `<div class="t">${c.archiv.length} im Archiv</div>` : ''}</td>`;
     }).join('')}</tr>`;
     const hier = m.zeilen.filter((z) => z.hier);
     const sonst = m.zeilen.filter((z) => !z.hier);
-    const weitere = sonst.length ? `<details class="weitere"><summary>${sonst.length} weitere ${sonst.length === 1 ? 'Addon' : 'Addons'} auf dieser Maschine, bei ${esc(m.kunde)} nicht installiert</summary>
+    const weitere = sonst.length ? `<details class="weitere"><summary>${sonst.length} weitere ${sonst.length === 1 ? 'Tool' : 'Tools'} auf dieser Maschine, bei ${esc(m.kunde)} nicht installiert</summary>
       <table>${kopfzeile}${sonst.map(reihe).join('')}</table></details>` : '';
     tabelle = `<table>${kopfzeile}${hier.map(reihe).join('')}</table>${weitere}
       <div class="legende"><span><i class="p halt"></i>gleicher Stand wie Lokal</span><span><i class="p knapp"></i>anderer Stand, startet oder ohne Kennung</span><span><i class="p weg"></i>Fehler oder nicht erreichbar</span><span><i class="p leer"></i>nicht installiert</span></div>
@@ -220,7 +222,7 @@ td.name a{color:var(--vscode-textLink-foreground);text-decoration:none}
 td.name a:hover{text-decoration:underline}
 a.link{margin-left:auto;font-size:.85em;white-space:nowrap;color:var(--vscode-textLink-foreground);text-decoration:none}
 td.name small{display:block;font-weight:400;color:var(--vscode-descriptionForeground)}
-tr.zentrale td{background:var(--vscode-editor-inactiveSelectionBackground)}
+tr.toolbox td{background:var(--vscode-editor-inactiveSelectionBackground)}
 td.zw{width:150px;text-align:center}
 td.zelle.wahl{cursor:pointer}
 td.zelle.wahl:hover{background:var(--vscode-list-hoverBackground)}

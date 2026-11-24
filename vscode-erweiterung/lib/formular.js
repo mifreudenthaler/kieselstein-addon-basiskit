@@ -3,7 +3,7 @@
  * Das Formular für einen Server der Kette – statt einer Folge von Eingabezeilen.
  *
  * Gefragt wird nur, was ein Mensch weiß: welche Stufe, welcher Rechner, wo
- * Kieselstein liegt, auf welchem Port die Zentrale erreichbar sein soll.
+ * Kieselstein liegt, auf welchem Port die Toolbox erreichbar sein soll.
  * Den Kieselstein-Ordner sucht das Formular selbst, und „Prüfen" sagt, ob
  * Rechner und Ordner stimmen, bevor gespeichert wird.
  */
@@ -11,7 +11,7 @@ const s = require('./server');
 
 const KIESELSTEIN_PORT = 8080;
 
-/** Port der Zentrale ↔ Versatz des Addon-Servers (intern: Versatz zu den WildFly-Ports). */
+/** Port der Toolbox ↔ Versatz des Tool-Servers (intern: Versatz zu den WildFly-Ports). */
 function portAusVersatz(v) {
   return KIESELSTEIN_PORT + Number(v || 200);
 }
@@ -70,7 +70,7 @@ async function pruefen(e) {
   if (!st.kieselstein) return { ok: false, text: `Unter ${e.kieselstein} liegt keine Kieselstein-Installation (dist/VERSION.txt fehlt).` };
   return {
     ok: true,
-    text: `Kieselstein ${st.kieselsteinVersion} gefunden – Zentrale ${st.installiert ? `${st.basiskit} ist installiert (${st.stufe})` : 'noch nicht installiert'}.`,
+    text: `Kieselstein ${st.kieselsteinVersion} gefunden – Toolbox ${st.installiert ? `${st.basiskit} ist installiert (${st.stufe})` : 'noch nicht installiert'}.`,
   };
 }
 
@@ -107,8 +107,8 @@ function html(nonce, csp) {
   <div class="feld">
     <label for="stufe">Stufe</label>
     <select id="stufe">
-      <option value="test">Test – hier werden Addons geladen und geprüft</option>
-      <option value="produktion">Produktion – Addons kommen nur über „Ausrollen" aus dem Test</option>
+      <option value="test">Test – hier werden Tools geladen und geprüft</option>
+      <option value="produktion">Produktion – Tools kommen nur über „Ausrollen" aus dem Test</option>
       <option value="entwicklung">Entwicklung – zusätzlich, eigener Server vor dem Test</option>
     </select>
     <div class="fehler" id="f-stufe"></div>
@@ -128,20 +128,20 @@ function html(nonce, csp) {
       <button class="zweit" id="suchen" type="button">Suchen</button>
     </div>
     <datalist id="gefunden"></datalist>
-    <div class="hilfe">Der Ordner mit <code>dist</code> und <code>data</code>. Daneben entsteht der Ordner <code>addons</code>.</div>
+    <div class="hilfe">Der Ordner mit <code>dist</code> und <code>data</code>. Daneben entsteht der Ordner <code>tools</code>.</div>
     <div class="fehler" id="f-kieselstein"></div>
   </div>
 
   <div class="feld">
-    <label for="port">Port der Zentrale</label>
+    <label for="port">Port der Toolbox</label>
     <input id="port" class="kurz" value="8280" inputmode="numeric">
-    <div class="hilfe">Unter diesem Port erreicht man die Addon-Zentrale im Browser. Kieselstein selbst bleibt auf 8080.</div>
+    <div class="hilfe">Unter diesem Port erreicht man die Toolbox im Browser. Kieselstein selbst bleibt auf 8080.</div>
     <div class="fehler" id="f-port"></div>
     <details>
-      <summary>Adresse der Zentrale anders angeben</summary>
+      <summary>Adresse der Toolbox anders angeben</summary>
       <div class="feld" style="margin-top:.6rem">
         <input id="adresse" placeholder="automatisch: http://rechner:port">
-        <div class="hilfe">Nur nötig, wenn die Zentrale unter einem anderen Namen erreichbar ist. Die vorige Stufe muss sie unter dieser Adresse erreichen.</div>
+        <div class="hilfe">Nur nötig, wenn die Toolbox unter einem anderen Namen erreichbar ist. Die vorige Stufe muss sie unter dieser Adresse erreichen.</div>
       </div>
     </details>
   </div>

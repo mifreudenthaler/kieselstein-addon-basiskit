@@ -1,5 +1,5 @@
 # Neue Fassung veröffentlichen: Tag v<version> setzen und pushen (z. B. v0.2.0).
-# Baut Zentrale, Installationspaket und VS-Code-Erweiterung und legt beides als Release ab –
+# Baut Toolbox, Installationspaket und VS-Code-Erweiterung und legt beides als Release ab –
 # von dort holen install.sh / install.ps1 und die Update-Prüfung der Erweiterung die Fassung.
 name: Release
 
@@ -65,7 +65,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" \
-            vscode-erweiterung/kieselstein-addon-*.vsix \
+            vscode-erweiterung/kieselstein-tool-*.vsix \
             build/paket/kieselstein-basiskit-*.tar.gz \
             --title "Basiskit $GITHUB_REF_NAME" \
             --notes "Installation: \`curl -fsSL https://raw.githubusercontent.com/${{ github.repository }}/main/install.sh | bash\` (Windows: \`irm https://raw.githubusercontent.com/${{ github.repository }}/main/install.ps1 | iex\`)"

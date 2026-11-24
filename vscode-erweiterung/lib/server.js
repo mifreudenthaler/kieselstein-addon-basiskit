@@ -2,7 +2,7 @@
 /*
  * Die Server einer Kette – Entwicklung (zusätzlich), Test, Produktion – und
  * was die Erweiterung auf ihnen tut: Stand abfragen, Basiskit einrichten oder
- * aktualisieren, Addon-Server starten und anhalten, ein Addon in die erste
+ * aktualisieren, Tool-Server starten und anhalten, ein Tool in die erste
  * Stufe laden.
  *
  * Ein Server ist { stufe, ssh, kieselstein, adresse, portVersatz }. „ssh" leer
@@ -10,8 +10,8 @@
  * dieselben Zugänge wie für VS Code Remote-SSH.
  *
  * Grenze: In die Produktion bringt die Erweiterung nur das Basiskit
- * (Addon-Server und Zentrale). Addons kommen dort nur über „Ausrollen" in der
- * Zentrale der vorigen Stufe an.
+ * (Tool-Server und Toolbox). Tools kommen dort nur über „Ausrollen" in der
+ * Toolbox der vorigen Stufe an.
  */
 const fs = require('node:fs');
 const os = require('node:os');
@@ -46,22 +46,22 @@ function vorige(server, s) {
 
 /**
  * Die vorige Stufe mit dieser verbinden: Adresse der nächsten Stufe und
- * gemeinsamen Schlüssel eintragen, Addon-Server neu starten – nur wenn sich
+ * gemeinsamen Schlüssel eintragen, Tool-Server neu starten – nur wenn sich
  * etwas ändert. So kennt die Entwicklung den nachträglich eingerichteten Test.
  */
 async function verbinden(vor, nach, schluessel, { melde = () => {} } = {}) {
   const st = await stand(vor);
   if (!st.installiert) return false;
-  const a = addonsOrdner(vor);
+  const a = toolsOrdner(vor);
   const r = await ausfuehren(vor, `cat ${q(a + '/config/freigabe.schluessel')} 2>/dev/null`);
   if (st.naechste === nach.adresse && r.aus.trim() === schluessel) return false;
   melde(`${STUFEN_NAME[vor.stufe]}: mit ${STUFEN_NAME[nach.stufe]} verbinden (${nach.adresse}) …`);
-  const conf = `${a}/config/addon-server.conf`;
+  const conf = `${a}/config/tool-server.conf`;
   await pflicht(vor, `if grep -q '^NAECHSTE_STUFE_URL=' ${q(conf)}; then sed -i ${q('s#^NAECHSTE_STUFE_URL=.*#NAECHSTE_STUFE_URL=' + nach.adresse + '#')} ${q(conf)}; `
     + `else echo ${q('NAECHSTE_STUFE_URL=' + nach.adresse)} >> ${q(conf)}; fi; `
     + `(umask 077; printf %s ${q(schluessel)} > ${q(a + '/config/freigabe.schluessel')})`);
   await pflicht(vor, `bash ${q(a + '/stopp.sh')} >/dev/null 2>&1; bash ${q(a + '/start.sh')} --hintergrund`);
-  await warten(vor, (x) => x.laeuft && x.addons.some((y) => y.name === 'zentrale' && y.zustand.startsWith('läuft')), 180);
+  await warten(vor, (x) => x.laeuft && x.tools.some((y) => y.name === 'toolbox' && y.zustand.startsWith('läuft')), 180);
   melde(`${STUFEN_NAME[vor.stufe]}: rollt jetzt nach ${STUFEN_NAME[nach.stufe]} aus`);
   return true;
 }
@@ -111,36 +111,40 @@ function hochladen(server, lokal, entfernt) {
   });
 }
 
-function addonsOrdner(server) {
-  return `${server.kieselstein.replace(/\/$/, '')}/addons`;
+function toolsOrdner(server) {
+  return `${server.kieselstein.replace(/\/$/, '')}/tools`;
 }
 
 /**
  * Stand eines Servers: erreichbar? Kieselstein da? Basiskit installiert?
- * { erreichbar, kieselstein, installiert, basiskit, laeuft, stufe, addons: [{name, zustand}], fehler }
+ * { erreichbar, kieselstein, installiert, basiskit, laeuft, stufe, tools: [{name, zustand}], fehler }
  */
 async function stand(server) {
   const ks = server.kieselstein.replace(/\/$/, '');
   const befehl = `if [ ! -f ${q(ks + '/dist/VERSION.txt')} ]; then echo kieselstein=fehlt; exit 0; fi; `
     + `echo kieselsteinversion=$(cat ${q(ks + '/dist/VERSION.txt')}); `
-    + `if [ -x ${q(ks + '/addons/status.sh')} ]; then bash ${q(ks + '/addons/status.sh')}; else echo basiskit=; fi; exit 0`;
+    + `if [ -x ${q(ks + '/tools/status.sh')} ]; then bash ${q(ks + '/tools/status.sh')}; `
+    // noch nicht umgezogen (bis Basiskit 0.2.x hieß der Ordner addons): lesen, aber als alt kennzeichnen
+    + `elif [ -x ${q(ks + '/addons/status.sh')} ]; then bash ${q(ks + '/addons/status.sh')} | sed 's/^addon=/tool=/'; echo alt=ja; `
+    + `else echo basiskit=; fi; exit 0`;
   let r;
   try {
     r = await ausfuehren(server, befehl);
   } catch (e) {
-    return { erreichbar: false, fehler: e.message, addons: [] };
+    return { erreichbar: false, fehler: e.message, tools: [] };
   }
-  if (r.code !== 0) return { erreichbar: false, fehler: r.aus.trim().split('\n').pop(), addons: [] };
+  if (r.code !== 0) return { erreichbar: false, fehler: r.aus.trim().split('\n').pop(), tools: [] };
   const werte = {};
-  const addons = [];
+  const tools = [];
   for (const zeile of r.aus.split('\n')) {
     const i = zeile.indexOf('=');
     if (i < 0) continue;
     const k = zeile.slice(0, i).trim();
     const v = zeile.slice(i + 1).trim();
-    if (k === 'addon') {
-      const [name, zustand] = v.split(':');
-      addons.push({ name, zustand: zustand === 'laeuft' ? 'läuft' : zustand === 'live' ? 'läuft (live)' : zustand });
+    if (k === 'tool') {
+      const [roh, zustand] = v.split(':');
+      const name = roh === 'zentrale' ? 'toolbox' : roh; // vor Basiskit 0.3 hieß die Toolbox zentrale
+      tools.push({ name, zustand: zustand === 'laeuft' ? 'läuft' : zustand === 'live' ? 'läuft (live)' : zustand });
     } else werte[k] = v;
   }
   return {
@@ -148,11 +152,12 @@ async function stand(server) {
     kieselstein: werte.kieselstein !== 'fehlt',
     kieselsteinVersion: werte.kieselsteinversion,
     installiert: Boolean(werte.basiskit),
+    alt: werte.alt === 'ja',
     basiskit: werte.basiskit || null,
     laeuft: werte.laeuft === 'ja',
     stufe: werte.stufe || null,
     naechste: werte.naechste || '',
-    addons,
+    tools,
   };
 }
 
@@ -169,7 +174,7 @@ function paket(erweiterungsOrdner, projektWurzel) {
 }
 
 /**
- * Basiskit auf einem Server einrichten oder aktualisieren und den Addon-Server
+ * Basiskit auf einem Server einrichten oder aktualisieren und den Tool-Server
  * (neu) starten. `schluessel` ist der gemeinsame Freigabe-Schlüssel der Kette.
  */
 async function einrichten(server, alle, { paketDatei, schluessel, melde = () => {} }) {
@@ -181,12 +186,12 @@ async function einrichten(server, alle, { paketDatei, schluessel, melde = () => 
 
   // WildFly-Archiv: liegt es dort nicht und hat die Maschine hier eins, wird es mitgebracht –
   // Kundenserver haben oft kein Internet.
-  const wildfly = path.join(os.homedir(), '.cache', 'kieselstein-addon', 'wildfly-26.1.2.Final.tar.gz');
-  const hatWildfly = (await ausfuehren(server, `test -d ${q(ks + '/addons/server')} || test -f ~/.cache/kieselstein-addon/wildfly-26.1.2.Final.tar.gz`)).code === 0;
+  const wildfly = path.join(os.homedir(), '.cache', 'kieselstein-tool', 'wildfly-26.1.2.Final.tar.gz');
+  const hatWildfly = (await ausfuehren(server, `test -d ${q(ks + '/tools/server')} || test -f ~/.cache/kieselstein-tool/wildfly-26.1.2.Final.tar.gz`)).code === 0;
   if (!hatWildfly && fs.existsSync(wildfly)) {
     melde(`${STUFEN_NAME[server.stufe]}: WildFly übertragen (einmalig, ca. 220 MB) …`);
-    await pflicht(server, 'mkdir -p ~/.cache/kieselstein-addon');
-    await hochladen(server, wildfly, '~/.cache/kieselstein-addon/wildfly-26.1.2.Final.tar.gz');
+    await pflicht(server, 'mkdir -p ~/.cache/kieselstein-tool');
+    await hochladen(server, wildfly, '~/.cache/kieselstein-tool/wildfly-26.1.2.Final.tar.gz');
   }
 
   melde(`${STUFEN_NAME[server.stufe]}: Paket übertragen …`);
@@ -213,14 +218,14 @@ async function einrichten(server, alle, { paketDatei, schluessel, melde = () => 
     { melde: (z) => melde(`  ${z}`) });
   if (!/^OK /m.test(aus)) throw new Error(`${STUFEN_NAME[server.stufe]}: Einrichtung ohne Abschlussmeldung`);
 
-  melde(`${STUFEN_NAME[server.stufe]}: Addon-Server starten …`);
-  const a = addonsOrdner(server);
+  melde(`${STUFEN_NAME[server.stufe]}: Tool-Server starten …`);
+  const a = toolsOrdner(server);
   await pflicht(server, `bash ${q(a + '/stopp.sh')} >/dev/null 2>&1; bash ${q(a + '/start.sh')} --hintergrund`);
-  await warten(server, (st) => st.laeuft && st.addons.some((x) => x.name === 'zentrale' && (x.zustand.startsWith('läuft') || x.zustand === 'fehler')), 180);
+  await warten(server, (st) => st.laeuft && st.tools.some((x) => x.name === 'toolbox' && (x.zustand.startsWith('läuft') || x.zustand === 'fehler')), 180);
   const st = await stand(server);
-  const z = st.addons.find((x) => x.name === 'zentrale');
-  if (!z || z.zustand !== 'läuft') throw new Error(`${STUFEN_NAME[server.stufe]}: Zentrale startet nicht – Protokoll unter ${a}/logs`);
-  melde(`${STUFEN_NAME[server.stufe]}: Zentrale ${st.basiskit} läuft – ${server.adresse}`);
+  const z = st.tools.find((x) => x.name === 'toolbox');
+  if (!z || z.zustand !== 'läuft') throw new Error(`${STUFEN_NAME[server.stufe]}: Toolbox startet nicht – Protokoll unter ${a}/logs`);
+  melde(`${STUFEN_NAME[server.stufe]}: Toolbox ${st.basiskit} läuft – ${server.adresse}`);
   return st;
 }
 
@@ -235,17 +240,17 @@ async function warten(server, bedingung, sekunden) {
 }
 
 async function starten(server) {
-  await pflicht(server, `bash ${q(addonsOrdner(server) + '/start.sh')} --hintergrund`);
-  return warten(server, (st) => st.laeuft && st.addons.some((x) => x.name === 'zentrale' && x.zustand === 'läuft'), 180);
+  await pflicht(server, `bash ${q(toolsOrdner(server) + '/start.sh')} --hintergrund`);
+  return warten(server, (st) => st.laeuft && st.tools.some((x) => x.name === 'toolbox' && x.zustand === 'läuft'), 180);
 }
 
 async function anhalten(server) {
-  await pflicht(server, `bash ${q(addonsOrdner(server) + '/stopp.sh')}`);
+  await pflicht(server, `bash ${q(toolsOrdner(server) + '/stopp.sh')}`);
   return stand(server);
 }
 
 /**
- * Ein Addon (WAR) in die erste Stufe laden und auf den Start warten.
+ * Ein Tool (WAR) in die erste Stufe laden und auf den Start warten.
  * Weigert sich bei jeder anderen Stufe.
  */
 async function inErsteStufeLaden(war, alle, { sekunden = 120, melde = () => {} } = {}) {
@@ -254,10 +259,10 @@ async function inErsteStufeLaden(war, alle, { sekunden = 120, melde = () => {} }
   const st = await stand(ziel);
   if (!st.installiert) throw new Error(`Auf ${STUFEN_NAME[ziel.stufe]} ist das Basiskit noch nicht eingerichtet.`);
   if (st.stufe !== ziel.stufe) {
-    throw new Error(`Der Addon-Server unter ${ziel.kieselstein} meldet die Stufe „${st.stufe}", eingetragen ist „${ziel.stufe}" – bitte prüfen.`);
+    throw new Error(`Der Tool-Server unter ${ziel.kieselstein} meldet die Stufe „${st.stufe}", eingetragen ist „${ziel.stufe}" – bitte prüfen.`);
   }
   const name = path.basename(war);
-  const d = `${addonsOrdner(ziel)}/deployments`;
+  const d = `${toolsOrdner(ziel)}/deployments`;
   if ((await ausfuehren(ziel, `test -d ${q(d + '/' + name)}`)).code === 0) {
     throw new Error(`${name.replace(/\.war$/, '')} läuft im Live-Modus – Änderungen werden ohnehin übernommen. Zum normalen Laden den Live-Modus beenden.`);
   }

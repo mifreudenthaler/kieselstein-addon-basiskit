@@ -1,13 +1,13 @@
-# Kieselstein-Addon-Erweiterung installieren oder aktualisieren – Windows, für VS Code, Cursor und VSCodium.
+# Kieselstein-Tool-Erweiterung installieren oder aktualisieren – Windows, für VS Code, Cursor und VSCodium.
 #
-#   irm https://raw.githubusercontent.com/mifreudenthaler/kieselstein-addon-basiskit/main/install.ps1 | iex
+#   irm https://raw.githubusercontent.com/mifreudenthaler/kieselstein-tool-basiskit/main/install.ps1 | iex
 #
 # Holt die neueste Erweiterung aus den GitHub-Releases und installiert sie in
 # jeden gefundenen Editor (code, cursor, codium). Nur einen bestimmten:
-# $env:KS_EDITOR = 'cursor'. Das Installationspaket für Addon-Server und
-# Zentrale steckt in der Erweiterung.
+# $env:KS_EDITOR = 'cursor'. Das Installationspaket für Tool-Server und
+# Toolbox steckt in der Erweiterung.
 $ErrorActionPreference = 'Stop'
-$repo = if ($env:KS_REPO) { $env:KS_REPO } else { 'mifreudenthaler/kieselstein-addon-basiskit' }
+$repo = if ($env:KS_REPO) { $env:KS_REPO } else { 'mifreudenthaler/kieselstein-tool-basiskit' }
 $kandidaten = if ($env:KS_EDITOR) { @($env:KS_EDITOR) } else { @('code', 'cursor', 'codium', 'code-insiders') }
 
 $editoren = @($kandidaten | Where-Object { Get-Command $_ -ErrorAction SilentlyContinue })
@@ -19,7 +19,7 @@ if ($editoren.Count -eq 0) {
 }
 
 Write-Host 'Suche die neueste Fassung ...'
-$release = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/releases/latest" -Headers @{ 'User-Agent' = 'kieselstein-addon' }
+$release = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/releases/latest" -Headers @{ 'User-Agent' = 'kieselstein-tool' }
 $asset = $release.assets | Where-Object { $_.name -like '*.vsix' } | Select-Object -First 1
 if (-not $asset) {
     Write-Host "Keine Erweiterung im neuesten Release von $repo gefunden." -ForegroundColor Red

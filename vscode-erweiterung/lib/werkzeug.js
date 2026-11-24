@@ -1,6 +1,6 @@
 'use strict';
 /*
- * Die Handgriffe der Kieselstein-Addon-Erweiterung – ohne VS Code.
+ * Die Handgriffe der Kieselstein-Tool-Erweiterung – ohne VS Code.
  *
  * Alles hier ist reines Node, damit es sich ohne Editor prüfen lässt. Die
  * Erweiterung (extension.js) ruft es nur auf und zeigt das Ergebnis.
@@ -14,12 +14,12 @@ const { spawn, execFileSync } = require('node:child_process');
 const NAME_MUSTER = /^[a-z][a-z0-9-]{1,40}$/;
 
 /**
- * Ein Addon-Projekt ist ein Addon mit eigenem Repository: im Ordner selbst liegen
+ * Ein Tool-Projekt ist ein Tool mit eigenem Repository: im Ordner selbst liegen
  * settings.gradle, build.gradle und src/main/webapp/WEB-INF/jboss-web.xml.
  * Das Basiskit-Repository selbst ist eine Sammlung (settings.gradle mit basis/
- * und Addons als Unterprojekten) – dort wird die Basisschicht entwickelt.
+ * und Tools als Unterprojekten) – dort wird die Basisschicht entwickelt.
  */
-function istAddonProjekt(d) {
+function istToolProjekt(d) {
   return fs.existsSync(path.join(d, 'settings.gradle')) && fs.existsSync(path.join(d, 'src/main/webapp/WEB-INF/jboss-web.xml'));
 }
 
@@ -28,7 +28,7 @@ function istSammlung(d) {
 }
 
 function projektArt(wurzel) {
-  return istAddonProjekt(wurzel) ? 'addon' : 'sammlung';
+  return istToolProjekt(wurzel) ? 'tool' : 'sammlung';
 }
 
 function projektName(wurzel) {
@@ -37,27 +37,27 @@ function projektName(wurzel) {
   return m ? m[1] : path.basename(wurzel);
 }
 
-function addonAus(ordner, name) {
-  const props = leseProperties(path.join(ordner, 'src/main/resources/addon.properties'));
+function toolAus(ordner, name) {
+  const props = leseProperties(path.join(ordner, 'src/main/resources/tool.properties'));
   return { name, titel: props.titel || name, ordner };
 }
 
-/** Alle Addons im geöffneten Projekt (bei einem Addon-Projekt genau eines). */
-function addons(wurzel) {
-  if (istAddonProjekt(wurzel)) return [addonAus(wurzel, projektName(wurzel))];
+/** Alle Tools im geöffneten Projekt (bei einem Tool-Projekt genau eines). */
+function tools(wurzel) {
+  if (istToolProjekt(wurzel)) return [toolAus(wurzel, projektName(wurzel))];
   return fs.readdirSync(wurzel, { withFileTypes: true })
     .filter((d) => d.isDirectory() && fs.existsSync(path.join(wurzel, d.name, 'src/main/webapp/WEB-INF/jboss-web.xml')))
-    .map((d) => addonAus(path.join(wurzel, d.name), d.name));
+    .map((d) => toolAus(path.join(wurzel, d.name), d.name));
 }
 
-/** Gradle-Pfad eines Addons: im Addon-Projekt die Wurzel (""), in der Sammlung „:name". */
+/** Gradle-Pfad eines Tools: im Tool-Projekt die Wurzel (""), in der Sammlung „:name". */
 function gradlePfad(wurzel, name) {
-  return istAddonProjekt(wurzel) ? '' : `:${name}`;
+  return istToolProjekt(wurzel) ? '' : `:${name}`;
 }
 
-/** Ordner eines Addons. */
-function addonOrdner(wurzel, name) {
-  return istAddonProjekt(wurzel) ? wurzel : path.join(wurzel, name);
+/** Ordner eines Tools. */
+function toolOrdner(wurzel, name) {
+  return istToolProjekt(wurzel) ? wurzel : path.join(wurzel, name);
 }
 
 function leseProperties(datei) {
@@ -70,21 +70,21 @@ function leseProperties(datei) {
   return werte;
 }
 
-/** Zu welchem Addon gehört diese Datei? */
-function addonZuDatei(wurzel, datei) {
+/** Zu welchem Tool gehört diese Datei? */
+function toolZuDatei(wurzel, datei) {
   if (!datei) return null;
   const rel = path.relative(wurzel, datei);
   if (rel.startsWith('..')) return null;
-  if (istAddonProjekt(wurzel)) return addons(wurzel)[0];
+  if (istToolProjekt(wurzel)) return tools(wurzel)[0];
   const erster = rel.split(path.sep)[0];
-  return addons(wurzel).find((a) => a.name === erster) || null;
+  return tools(wurzel).find((a) => a.name === erster) || null;
 }
 
-/** Das geöffnete Projekt: ein Addon-Projekt oder das Basiskit selbst. */
+/** Das geöffnete Projekt: ein Tool-Projekt oder das Basiskit selbst. */
 function projektWurzel(start) {
   let d = start;
   for (let i = 0; i < 6 && d; i++) {
-    if (istAddonProjekt(d) || istSammlung(d)) return d;
+    if (istToolProjekt(d) || istSammlung(d)) return d;
     const hoch = path.dirname(d);
     if (hoch === d) break;
     d = hoch;
@@ -92,7 +92,7 @@ function projektWurzel(start) {
   return null;
 }
 
-/** Version der Basisschicht, die ein Addon-Projekt benutzt (aus build.gradle). */
+/** Version der Basisschicht, die ein Tool-Projekt benutzt (aus build.gradle). */
 function basiskitVersion(wurzel) {
   const b = path.join(wurzel, 'build.gradle');
   if (!fs.existsSync(b)) return null;
@@ -101,14 +101,14 @@ function basiskitVersion(wurzel) {
 }
 
 /**
- * Ein neues Addon-Projekt aus der Vorlage anlegen – ein eigener Ordner, später
+ * Ein neues Tool-Projekt aus der Vorlage anlegen – ein eigener Ordner, später
  * ein eigenes Repository. Gibt den Ordner zurück.
  */
-function addonProjektAnlegen(vorlage, ziel, name, titel, beschreibung) {
+function toolProjektAnlegen(vorlage, ziel, name, titel, beschreibung) {
   if (!NAME_MUSTER.test(name)) {
     throw new Error('Name: Kleinbuchstaben, Ziffern und Bindestrich, mit einem Buchstaben vorn (z. B. „lieferscheine")');
   }
-  if (['basis', 'zentrale', 'basiskit'].includes(name)) throw new Error(`„${name}" ist im Basiskit schon vergeben`);
+  if (['basis', 'toolbox', 'basiskit'].includes(name)) throw new Error(`„${name}" ist im Basiskit schon vergeben`);
   if (fs.existsSync(ziel) && fs.readdirSync(ziel).filter((n) => !n.startsWith('.')).length) {
     throw new Error(`${ziel} ist nicht leer – bitte einen leeren oder neuen Ordner wählen.`);
   }
@@ -136,7 +136,7 @@ function addonProjektAnlegen(vorlage, ziel, name, titel, beschreibung) {
 }
 
 /**
- * Basisschicht eines Addon-Projekts auf die Fassung der Erweiterung bringen:
+ * Basisschicht eines Tool-Projekts auf die Fassung der Erweiterung bringen:
  * Bibliothek tauschen, Version in build.gradle setzen.
  */
 function basiskitAktualisieren(vorlage, wurzel) {
@@ -185,13 +185,13 @@ function gradle(wurzel, aufgaben, { jdkPfad, clientLib, melde = () => {} } = {})
   });
 }
 
-function bauen(wurzel, addon, optionen) {
-  return gradle(wurzel, [`${gradlePfad(wurzel, addon)}:war`], optionen)
-    .then(() => path.join(addonOrdner(wurzel, addon), 'build', 'libs', `${addon}.war`));
+function bauen(wurzel, tool, optionen) {
+  return gradle(wurzel, [`${gradlePfad(wurzel, tool)}:war`], optionen)
+    .then(() => path.join(toolOrdner(wurzel, tool), 'build', 'libs', `${tool}.war`));
 }
 
-function testen(wurzel, addon, optionen) {
-  return gradle(wurzel, [`${gradlePfad(wurzel, addon)}:test`], optionen);
+function testen(wurzel, tool, optionen) {
+  return gradle(wurzel, [`${gradlePfad(wurzel, tool)}:test`], optionen);
 }
 
 /** Die Fassaden der Kieselstein-Version: alle *Fac-Schnittstellen im ejb-jar. */
@@ -214,6 +214,6 @@ function fassadeZeigen(clientLib, klasse, jdkPfad) {
 }
 
 module.exports = {
-  addons, addonZuDatei, projektWurzel, projektArt, projektName, gradlePfad, addonOrdner, basiskitVersion,
-  addonProjektAnlegen, basiskitAktualisieren, bauen, testen, gradle, fassaden, fassadeZeigen, leseProperties,
+  tools, toolZuDatei, projektWurzel, projektArt, projektName, gradlePfad, toolOrdner, basiskitVersion,
+  toolProjektAnlegen, basiskitAktualisieren, bauen, testen, gradle, fassaden, fassadeZeigen, leseProperties,
 };

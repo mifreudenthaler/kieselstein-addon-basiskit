@@ -1,4 +1,4 @@
-// Logik der Seite „Addon-Umgebungen" ohne VS Code und ohne Server: node test/umgebungen-test.js
+// Logik der Seite „Tool-Umgebungen" ohne VS Code und ohne Server: node test/umgebungen-test.js
 const assert = require('node:assert');
 const u = require('../lib/umgebungen');
 const seite = require('../lib/umgebungenSeite');
@@ -8,24 +8,24 @@ const fall = (name, f) => { f(); n++; console.log('✔', name); };
 
 fall('Zustand vom Server lesen', () => {
   const z = u.zustandLesen(['basiskit=0.2.9', 'stufe=test', 'laeuft=ja',
-    'addon=versand|laeuft|87548c7c8337|0.1.0|d907894|1795437643',
-    'addon=reset|fehler|aaaa|0.2.1||1795437643',
+    'tool=versand|laeuft|87548c7c8337|0.1.0|d907894|1795437643',
+    'tool=reset|fehler|aaaa|0.2.1||1795437643',
     'archiv=versand.war.vor-x-20261123-1645|1795437000|0.1.0|b895c80|1234567890ab',
     'ende=ja'].join('\n'));
   assert.equal(z.vollstaendig, true);
-  assert.equal(z.addons.versand.commit, 'd907894');
-  assert.equal(z.addons.reset.zustand, 'fehler');
+  assert.equal(z.tools.versand.commit, 'd907894');
+  assert.equal(z.tools.reset.zustand, 'fehler');
   assert.equal(z.archiv[0].datei, 'versand.war.vor-x-20261123-1645');
 });
 
 fall('abgebrochene Antwort zählt nicht als vollständig', () => {
-  assert.equal(u.zustandLesen('basiskit=0.2.9\naddon=x|laeuft|a|1|c|1').vollstaendig, false);
+  assert.equal(u.zustandLesen('basiskit=0.2.9\ntool=x|laeuft|a|1|c|1').vollstaendig, false);
 });
 
-fall('Archivdateien dem richtigen Addon zuordnen', () => {
+fall('Archivdateien dem richtigen Tool zuordnen', () => {
   assert.ok(seite.archivVon('versand.war.vor-sperre-20261120-1454', 'versand'));
   assert.ok(seite.archivVon('auftraege-0.3.0-20261021-140220.war', 'auftraege'));
-  assert.ok(seite.archivVon('zentrale-alt-20261021-135950.war', 'zentrale'));
+  assert.ok(seite.archivVon('toolbox-alt-20261021-135950.war', 'toolbox'));
   assert.ok(!seite.archivVon('versand-extra.war', 'versand'));
   assert.ok(!seite.archivVon('shopify-import.war.vor-x', 'shop'));
 });
@@ -41,8 +41,8 @@ const umgebung = { kunde: 'Probe', server: [
   { stufe: 'test', ssh: 'root@t', kieselstein: '/opt/k' },
   { stufe: 'produktion', ssh: 'root@p', kieselstein: '/opt/k' }] };
 const projekt = { name: 'versand', version: '0.1.0', commit: 'd907894', geaendert: false, kennung: true, log: [{ commit: 'd907894', text: 'x' }] };
-const hilfe = (v) => ({ vergleich: () => v, abstand: () => 2, zentraleLokal: { version: '0.2.9' } });
-const zustand = (a) => ({ erreichbar: true, installiert: true, laeuft: true, stufe: null, addons: a, archiv: [], geprueft: 1 });
+const hilfe = (v) => ({ vergleich: () => v, abstand: () => 2, toolboxLokal: { version: '0.2.9' } });
+const zustand = (a) => ({ erreichbar: true, installiert: true, laeuft: true, stufe: null, tools: a, archiv: [], geprueft: 1 });
 
 fall('Lokal neuer als Test: → Test; Test = Produktion: =', () => {
   const z = new Map([
@@ -83,7 +83,7 @@ fall('Produktion anders als Test: ← holen angeboten', () => {
 });
 
 fall('nicht erreichbarer Server: keine Knöpfe, Zelle rot', () => {
-  const z = new Map([['test', { erreichbar: false, fehler: 'Zeitüberschreitung', addons: {}, archiv: [] }]]);
+  const z = new Map([['test', { erreichbar: false, fehler: 'Zeitüberschreitung', tools: {}, archiv: [] }]]);
   const m = seite.modell({ kunde: 'X', server: [umgebung.server[0]] }, z, [projekt], hilfe('gleich'));
   const r = m.zeilen.find((x) => x.name === 'versand');
   assert.equal(r.zellen[1].klasse, 'weg');
@@ -97,10 +97,10 @@ fall('Server meldet eine andere Stufe als eingetragen: gesperrt', () => {
   assert.match(m.zeilen.find((x) => x.name === 'versand').uebergaenge[0].gesperrt, /Stufe/);
 });
 
-fall('Zentrale: Basiskit der Erweiterung in jede Stufe, auch hinter einer gleichen', () => {
+fall('Toolbox: Basiskit der Erweiterung in jede Stufe, auch hinter einer gleichen', () => {
   const z = new Map([
-    ['test', { ...zustand({ zentrale: { name: 'zentrale', zustand: 'laeuft', version: '0.2.9' } }), stufe: 'test' }],
-    ['produktion', { ...zustand({ zentrale: { name: 'zentrale', zustand: 'laeuft', version: '0.2.8' } }), stufe: 'produktion' }]]);
+    ['test', { ...zustand({ toolbox: { name: 'toolbox', zustand: 'laeuft', version: '0.2.9' } }), stufe: 'test' }],
+    ['produktion', { ...zustand({ toolbox: { name: 'toolbox', zustand: 'laeuft', version: '0.2.8' } }), stufe: 'produktion' }]]);
   const m = seite.modell(umgebung, z, [], hilfe('gleich'));
   const r = m.zeilen[0];
   assert.equal(r.uebergaenge[0].gleich, true);

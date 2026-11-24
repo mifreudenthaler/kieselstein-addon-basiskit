@@ -1,4 +1,4 @@
-// Läuft in VS Code: Live-Modus von Anfang bis Ende an einem Probe-Addon.
+// Läuft in VS Code: Live-Modus von Anfang bis Ende an einem Probe-Tool.
 const vscode = require('vscode');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -22,16 +22,16 @@ async function bisSichtbar(url, text, sekunden) {
 }
 
 exports.run = async () => {
-  const api = await vscode.extensions.getExtension('freudenthaler.kieselstein-addon').activate();
+  const api = await vscode.extensions.getExtension('freudenthaler.kieselstein-tool').activate();
   const wurzel = vscode.workspace.workspaceFolders[0].uri.fsPath;
   const srv = api.serverListe()[0];
   const url = `${srv.adresse}/livetest/`;
-  const ordner = wurzel; // der Arbeitsbereich ist das Addon-Projekt selbst
+  const ordner = wurzel; // der Arbeitsbereich ist das Tool-Projekt selbst
 
-  await pruefen('Probe-Addon vorbereiten', async () => {
-    assert.strictEqual(api.werkzeug.projektArt(wurzel), 'addon');
-    fs.writeFileSync(path.join(ordner, 'src/main/java/at/freudenthaler/kieselstein/addon/livetest/Probe.java'),
-      'package at.freudenthaler.kieselstein.addon.livetest;\n@javax.inject.Named @javax.enterprise.context.RequestScoped\npublic class Probe { public String getText() { return "JAVA-1"; } }\n');
+  await pruefen('Probe-Tool vorbereiten', async () => {
+    assert.strictEqual(api.werkzeug.projektArt(wurzel), 'tool');
+    fs.writeFileSync(path.join(ordner, 'src/main/java/at/freudenthaler/kieselstein/tool/livetest/Probe.java'),
+      'package at.freudenthaler.kieselstein.tool.livetest;\n@javax.inject.Named @javax.enterprise.context.RequestScoped\npublic class Probe { public String getText() { return "JAVA-1"; } }\n');
     const seite = path.join(ordner, 'src/main/webapp/index.xhtml');
     // in den Seitentitel – der erscheint auch ohne Anmeldung
     fs.writeFileSync(seite, fs.readFileSync(seite, 'utf8').replace(/<ui:param name="titel" value="[^"]*"\/>/, '<ui:param name="titel" value="SEITE-A #{probe.text}"/>'));
@@ -40,7 +40,7 @@ exports.run = async () => {
   await pruefen('Live-Modus starten', async () => {
     const l = await api.liveStarten({ name: 'livetest', titel: 'Livetest' });
     assert.ok(l, 'Live-Modus nicht gestartet');
-    const ziel = path.join(srv.kieselstein, 'addons/deployments/livetest.war');
+    const ziel = path.join(srv.kieselstein, 'tools/deployments/livetest.war');
     assert.ok(fs.statSync(ziel).isDirectory(), 'nicht ausgepackt');
     await bisSichtbar(url, 'SEITE-A JAVA-1', 10);
     const r = await holen(`${url}basiskit/live`);
@@ -62,7 +62,7 @@ exports.run = async () => {
   });
 
   await pruefen('Java ändern → übersetzt und neu gestartet', async () => {
-    const klasse = path.join(ordner, 'src/main/java/at/freudenthaler/kieselstein/addon/livetest/Probe.java');
+    const klasse = path.join(ordner, 'src/main/java/at/freudenthaler/kieselstein/tool/livetest/Probe.java');
     fs.writeFileSync(klasse, fs.readFileSync(klasse, 'utf8').replace('JAVA-1', 'JAVA-2'));
     const ms = await bisSichtbar(url, 'SEITE-B JAVA-2', 30);
     console.log(`    sichtbar nach ${ms} ms`);
@@ -70,9 +70,9 @@ exports.run = async () => {
     assert.notStrictEqual(stand, standVorher, 'Stand nicht erneuert');
   });
 
-  await pruefen('Zentrale zeigt das Addon im Live-Modus, Ausrollen gesperrt', async () => {
+  await pruefen('Toolbox zeigt das Tool im Live-Modus, Ausrollen gesperrt', async () => {
     const st = await api.server.stand(srv);
-    const a = st.addons.find((x) => x.name === 'livetest');
+    const a = st.tools.find((x) => x.name === 'livetest');
     assert.strictEqual(a.zustand, 'läuft (live)');
   });
 
@@ -82,7 +82,7 @@ exports.run = async () => {
 
   await pruefen('Live-Modus beenden → wieder ein Paket, kein Neuladen mehr', async () => {
     await api.liveBeenden();
-    const ziel = path.join(srv.kieselstein, 'addons/deployments/livetest.war');
+    const ziel = path.join(srv.kieselstein, 'tools/deployments/livetest.war');
     assert.ok(fs.statSync(ziel).isFile(), 'kein Paket');
     await bisSichtbar(url, 'SEITE-B JAVA-2', 10);
     assert.strictEqual((await holen(`${url}basiskit/live`)).status, 404);

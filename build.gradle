@@ -1,4 +1,4 @@
-// Kieselstein-Addon-Entwicklung Basiskit
+// Kieselstein-Tool-Entwicklung Basiskit
 //
 // Gebaut wird gegen die Schnittstellen der Kieselstein-Version des Kunden:
 // die Client-Bibliotheken dieser Version (kieselstein-ejb, kieselstein-common).
@@ -8,16 +8,16 @@ ext {
     kieselsteinApi = files(fileTree(ksClientLib) { include 'kieselstein-ejb-*.jar', 'kieselstein-common-*.jar' })
 }
 
-// Version des Basiskits (Addon-Server, Zentrale, Basisschicht) – steht im Paket und in der Zentrale.
-ext.basiskitVersion = '0.2.9'
+// Version des Basiskits (Tool-Server, Toolbox, Basisschicht) – steht im Paket und in der Toolbox.
+ext.basiskitVersion = '0.3.0'
 
 subprojects {
     apply plugin: 'java'
-    group = 'at.freudenthaler.kieselstein.addon'
+    group = 'at.freudenthaler.kieselstein.tool'
     version = '0.1.0'
     repositories { mavenCentral() }
     java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }
-    // Bytecode für Java 11: Der Addon-Server läuft mit dem Java seines Kieselstein –
+    // Bytecode für Java 11: Der Tool-Server läuft mit dem Java seines Kieselstein –
     // 1.1.x mit Java 11, 2.x mit Java 21. Java 11 prüft auch, dass nur dessen API benutzt wird.
     tasks.withType(JavaCompile).configureEach { options.release = 11 }
     tasks.withType(JavaCompile).configureEach {
@@ -29,14 +29,14 @@ subprojects {
 // Das Installationspaket: alles, was einrichten.sh beim Kunden braucht, in einem Archiv.
 // Die VS-Code-Erweiterung bringt es mit und spielt es auf Test- und Produktionsserver.
 tasks.register('paket', Tar) {
-    dependsOn ':zentrale:war'
+    dependsOn ':toolbox:war'
     def name = "kieselstein-basiskit-${basiskitVersion}"
     archiveFileName = "${name}.tar.gz"
     destinationDirectory = layout.buildDirectory.dir('paket')
     compression = Compression.GZIP
     into(name) {
-        from('addon-server') { include '*.sh', 'module.xml'; filePermissions { unix('rwxr-xr-x') } }
-        from(project(':zentrale').tasks.named('war'))
+        from('tool-server') { include '*.sh', 'module.xml'; filePermissions { unix('rwxr-xr-x') } }
+        from(project(':toolbox').tasks.named('war'))
         from(resources.text.fromString(basiskitVersion)) { rename { 'VERSION' } }
     }
 }

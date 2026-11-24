@@ -6,5 +6,5 @@ cd "$(dirname "$0")"
 KS_CLIENT_LIB=${KS_CLIENT_LIB:-$HOME/.kieselstein/clients/2.0.0/lib}
 JDK=${KS_JDK21:-$(ls -d "$HOME"/.kieselstein/jdk/*jdk21* | head -1)}
 mkdir -p build
-"$JDK/bin/javac" -proc:none -cp "$KS_CLIENT_LIB/*" -d build src/at/freudenthaler/kieselstein/addon/durchstich/Durchstich.java
-exec "$JDK/bin/java" -cp "build:$KS_CLIENT_LIB/*" at.freudenthaler.kieselstein.addon.durchstich.Durchstich "$@"
+"$JDK/bin/javac" -proc:none -cp "$KS_CLIENT_LIB/*" -d build src/at/freudenthaler/kieselstein/tool/durchstich/Durchstich.java
+exec "$JDK/bin/java" -cp "build:$KS_CLIENT_LIB/*" at.freudenthaler.kieselstein.tool.durchstich.Durchstich "$@"

@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Kieselstein-Addon-Erweiterung installieren oder aktualisieren – für VS Code, Cursor und VSCodium.
+# Kieselstein-Tool-Erweiterung installieren oder aktualisieren – für VS Code, Cursor und VSCodium.
 #
-#   curl -fsSL https://raw.githubusercontent.com/mifreudenthaler/kieselstein-addon-basiskit/main/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/mifreudenthaler/kieselstein-tool-basiskit/main/install.sh | bash
 #
 # Holt die neueste Erweiterung aus den GitHub-Releases und installiert sie in
 # jeden gefundenen Editor (code, cursor, codium). Nur einen bestimmten:
 # KS_EDITOR=cursor. In einem Terminal von Remote-SSH landet sie auf dem Server,
 # mit dem der Editor gerade verbunden ist.
-# Das Installationspaket für Addon-Server und Zentrale steckt in der Erweiterung.
+# Das Installationspaket für Tool-Server und Toolbox steckt in der Erweiterung.
 set -euo pipefail
 
-REPO=${KS_REPO:-mifreudenthaler/kieselstein-addon-basiskit}
+REPO=${KS_REPO:-mifreudenthaler/kieselstein-tool-basiskit}
 
 EDITOREN=()
 for c in ${KS_EDITOR:-code cursor codium code-insiders}; do

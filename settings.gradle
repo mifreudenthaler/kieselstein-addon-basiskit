@@ -1,2 +1,2 @@
-rootProject.name = 'kieselstein-addon-basiskit'
-include 'basis', 'zentrale', 'auftraege'
+rootProject.name = 'kieselstein-tool-basiskit'
+include 'basis', 'toolbox', 'auftraege'

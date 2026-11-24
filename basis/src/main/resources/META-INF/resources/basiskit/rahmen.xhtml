@@ -1,14 +1,14 @@
 <!--
-  Der gemeinsame Rahmen aller Addons, im Kieselstein-Design.
+  Der gemeinsame Rahmen aller Tools, im Kieselstein-Design.
 
-  Ein Addon benutzt ihn so:
+  Ein Tool benutzt ihn so:
     <ui:composition template="/basiskit/rahmen.xhtml">
       <ui:param name="titel" value="Aufträge"/>
       <ui:define name="inhalt"> … </ui:define>
     </ui:composition>
 
   Ist niemand angemeldet, zeigt der Rahmen statt des Inhalts den Weg zur
-  Anmeldung an der Zentrale – die Anmeldung gilt dann für alle Addons.
+  Anmeldung an der Toolbox – die Anmeldung gilt dann für alle Tools.
 -->
 <!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml"
@@ -32,7 +32,7 @@
         <h:outputText styleClass="ks-stufe ks-live" value="Live" rendered="#{rahmen.live}" title="Live-Modus: Änderungen aus dem Editor erscheinen von selbst"/>
         <ui:fragment rendered="#{sitzung.angemeldet}">
             <div class="ks-rechts">
-                <a href="/">Addons</a>
+                <a href="/">Tools</a>
                 <h:outputLink value="/verwaltung.xhtml" rendered="#{rahmen.verwalten}">Verwaltung</h:outputLink>
                 <span class="ks-wer">#{sitzung.benutzer} · Mandant #{sitzung.mandant}</span>
                 <a href="/abmelden.xhtml">Abmelden</a>
@@ -46,7 +46,7 @@
     <ui:fragment rendered="#{not sitzung.angemeldet and not rahmen.anmeldeseite}">
         <div class="ks-anmelden">
             <h1 class="ks-h1">Nicht angemeldet</h1>
-            <p class="ks-unterzeile">Melden Sie sich an der Addon-Zentrale an – die Anmeldung gilt für alle Addons.</p>
+            <p class="ks-unterzeile">Melden Sie sich an der Toolbox an – die Anmeldung gilt für alle Tools.</p>
             <a class="ui-button ui-widget ui-state-default ui-corner-all" style="display:block;text-align:center;padding:.6rem;color:#fff;text-decoration:none"
                href="/?zurueck=#{rahmen.hier}">Zur Anmeldung</a>
         </div>

@@ -1,16 +1,16 @@
 'use strict';
 /*
- * Kieselstein-Addon-Erweiterung für VS Code.
+ * Kieselstein-Tool-Erweiterung für VS Code.
  *
- * Seitenleiste „Kieselstein-Addons": die Server der Kette – Test und
+ * Seitenleiste „Kieselstein-Tools": die Server der Kette – Test und
  * Produktion, auf Wunsch zusätzlich Entwicklung – mit dem Stand ihrer
- * Zentrale. Von hier wird das Basiskit (Addon-Server und Zentrale)
+ * Toolbox. Von hier wird das Basiskit (Tool-Server und Toolbox)
  * eingerichtet und aktualisiert, auch auf der Produktion.
  *
- * Addons lädt die Erweiterung nur in die erste Stufe (Entwicklung, wenn es
- * sie gibt, sonst Test). Weiter geht ein Addon nur über „Ausrollen" in der
- * Zentrale der vorigen Stufe, durch einen Menschen. Protokolle und Messwerte
- * stehen in der Zentrale, nicht hier.
+ * Tools lädt die Erweiterung nur in die erste Stufe (Entwicklung, wenn es
+ * sie gibt, sonst Test). Weiter geht ein Tool nur über „Ausrollen" in der
+ * Toolbox der vorigen Stufe, durch einen Menschen. Protokolle und Messwerte
+ * stehen in der Toolbox, nicht hier.
  */
 const vscode = require('vscode');
 const path = require('node:path');
@@ -19,8 +19,8 @@ const s = require('./lib/server');
 const f = require('./lib/formular');
 const { Live } = require('./lib/live');
 const { UmgebungenPanel } = require('./lib/umgebungenPanel');
-const { AddonListe } = require('./lib/addonListe');
-const { AddonDetail } = require('./lib/addonDetail');
+const { ToolListe } = require('./lib/toolListe');
+const { ToolDetail } = require('./lib/toolDetail');
 
 let ausgabe;
 let leiste;
@@ -29,15 +29,15 @@ let kontext;
 let baum;
 let umgebungenRef;
 
-/** Wo ein Addon auf einem Server im Browser liegt. */
-function addonAdresse(srv, name) {
+/** Wo ein Tool auf einem Server im Browser liegt. */
+function toolAdresse(srv, name) {
   return `${String(srv.adresse || '').replace(/\/+$/, '')}/${name}/`;
 }
 
 // --- Einstellungen -----------------------------------------------------------
 
 function konfig() {
-  return vscode.workspace.getConfiguration('kieselsteinAddon');
+  return vscode.workspace.getConfiguration('kieselsteinTool');
 }
 
 function einstellung(schluessel) {
@@ -47,11 +47,11 @@ function einstellung(schluessel) {
 
 /**
  * Die Umgebung, mit der die Erweiterung gerade arbeitet (Seitenleiste, Statusleiste, „in die erste Stufe laden").
- * Gewählt in der Übersicht „Addon-Umgebungen" oder mit „Umgebung wählen"; gilt in jedem Fenster.
+ * Gewählt in der Übersicht „Tool-Umgebungen" oder mit „Umgebung wählen"; gilt in jedem Fenster.
  * Ohne Wahl gilt die eigene Serverliste wie bisher.
  */
 function aktiveUmgebung() {
-  const name = kontext?.globalState.get('kieselsteinAddon.aktiveUmgebung');
+  const name = kontext?.globalState.get('kieselsteinTool.aktiveUmgebung');
   if (!name) return null;
   return (konfig().get('umgebungen') || []).find((x) => x && x.kunde === name && Array.isArray(x.server)) || null;
 }
@@ -96,7 +96,7 @@ async function einstellungenUmziehen() {
   }
   if (i.workspaceValue !== undefined) await konfig().update('server', undefined, vscode.ConfigurationTarget.Workspace);
   for (const f of vscode.workspace.workspaceFolders || []) {
-    const c = vscode.workspace.getConfiguration('kieselsteinAddon', f.uri);
+    const c = vscode.workspace.getConfiguration('kieselsteinTool', f.uri);
     if (c.inspect('server')?.workspaceFolderValue !== undefined) await c.update('server', undefined, vscode.ConfigurationTarget.WorkspaceFolder);
   }
 }
@@ -106,7 +106,7 @@ function wurzel(pflicht = true) {
     const r = w.projektWurzel(ordner.uri.fsPath);
     if (r) return r;
   }
-  if (pflicht) throw new Error('Kein Addon-Projekt geöffnet – „Kieselstein: Neues Addon anlegen" legt eines an.');
+  if (pflicht) throw new Error('Kein Tool-Projekt geöffnet – „Kieselstein: Neues Tool anlegen" legt eines an.');
   return null;
 }
 
@@ -117,17 +117,17 @@ function wurzel(pflicht = true) {
  */
 async function schluessel() {
   // Einer für alle Ordner. Frühere Fassungen hatten ihn je Ordner – den übernehmen, wenn es ihn gibt.
-  const id = 'kieselsteinAddon.schluessel';
+  const id = 'kieselsteinTool.schluessel';
   let k = await kontext.secrets.get(id);
   if (k) return k;
-  const alt = `kieselsteinAddon.schluessel:${vscode.workspace.workspaceFolders?.[0]?.uri.toString() || 'global'}`;
+  const alt = `kieselsteinTool.schluessel:${vscode.workspace.workspaceFolders?.[0]?.uri.toString() || 'global'}`;
   k = await kontext.secrets.get(alt);
   if (k) {
     await kontext.secrets.store(id, k);
     return k;
   }
   for (const srv of s.kette(serverListe())) {
-    const r = await s.ausfuehren(srv, `cat '${srv.kieselstein.replace(/\/$/, '')}/addons/config/freigabe.schluessel' 2>/dev/null`).catch(() => null);
+    const r = await s.ausfuehren(srv, `cat '${srv.kieselstein.replace(/\/$/, '')}/tools/config/freigabe.schluessel' 2>/dev/null`).catch(() => null);
     if (r && r.code === 0 && /^[0-9a-f]{32,}$/.test(r.aus.trim())) {
       k = r.aus.trim();
       break;
@@ -180,7 +180,7 @@ class Serveransicht {
     }
     if (knoten.art === 'server') {
       const st = await this.standVon(knoten.srv);
-      return (st.addons || []).map((a) => ({ art: 'addon', srv: knoten.srv, addon: a }));
+      return (st.tools || []).map((a) => ({ art: 'tool', srv: knoten.srv, tool: a }));
     }
     return [];
   }
@@ -189,7 +189,7 @@ class Serveransicht {
     if (knoten.art === 'lokal') {
       const t = new vscode.TreeItem('Entwicklung', vscode.TreeItemCollapsibleState.Expanded);
       t.description = 'lokal';
-      t.tooltip = 'Die Addon-Projekte auf dieser Maschine';
+      t.tooltip = 'Die Tool-Projekte auf dieser Maschine';
       t.iconPath = new vscode.ThemeIcon('code');
       t.contextValue = 'lokal';
       return t;
@@ -200,7 +200,7 @@ class Serveransicht {
       t.description = `${p.version}${p.commit ? ` · ${p.commit}${p.geaendert ? '+' : ''}` : p.mitGit ? ' · noch kein Commit' : ' · ohne Git'}`;
       t.tooltip = `${p.ordner}\n${p.log[0]?.text || ''}${p.geaendert ? '\nmit ungesicherten Änderungen' : ''}\nKlick öffnet das Projekt`;
       t.iconPath = new vscode.ThemeIcon(p.geaendert ? 'git-commit' : 'pass', p.geaendert ? new vscode.ThemeColor('editorWarning.foreground') : undefined);
-      t.command = { command: 'kieselsteinAddon.projektOeffnen', title: 'Projekt öffnen', arguments: [p.name] };
+      t.command = { command: 'kieselsteinTool.projektOeffnen', title: 'Projekt öffnen', arguments: [p.name] };
       t.contextValue = 'projekt';
       return t;
     }
@@ -209,18 +209,18 @@ class Serveransicht {
       t.description = 'Umgebung';
       t.tooltip = 'Mit dieser Umgebung arbeitet die Erweiterung – klicken zum Wechseln';
       t.iconPath = new vscode.ThemeIcon('server-environment');
-      t.command = { command: 'kieselsteinAddon.umgebungWaehlen', title: 'Umgebung wählen' };
+      t.command = { command: 'kieselsteinTool.umgebungWaehlen', title: 'Umgebung wählen' };
       t.contextValue = 'umgebung';
       return t;
     }
-    if (knoten.art === 'addon') {
-      const t = new vscode.TreeItem(knoten.addon.name, vscode.TreeItemCollapsibleState.None);
-      t.description = knoten.addon.zustand;
-      t.iconPath = new vscode.ThemeIcon(knoten.addon.zustand === 'läuft' ? 'pass' : knoten.addon.zustand === 'fehler' ? 'error' : 'circle-slash');
-      t.contextValue = 'addon';
-      const url = addonAdresse(knoten.srv, knoten.addon.name);
+    if (knoten.art === 'tool') {
+      const t = new vscode.TreeItem(knoten.tool.name, vscode.TreeItemCollapsibleState.None);
+      t.description = knoten.tool.zustand;
+      t.iconPath = new vscode.ThemeIcon(knoten.tool.zustand === 'läuft' ? 'pass' : knoten.tool.zustand === 'fehler' ? 'error' : 'circle-slash');
+      t.contextValue = 'tool';
+      const url = toolAdresse(knoten.srv, knoten.tool.name);
       t.command = { command: 'vscode.open', title: 'Im Browser öffnen', arguments: [vscode.Uri.parse(url)] };
-      t.tooltip = `${url}\nKlick öffnet das Addon im Browser, das Code-Symbol das Projekt`;
+      t.tooltip = `${url}\nKlick öffnet das Tool im Browser, das Code-Symbol das Projekt`;
       return t;
     }
     const srv = knoten.srv;
@@ -238,12 +238,12 @@ class Serveransicht {
       wert = 'server-fehlt';
       t.iconPath = new vscode.ThemeIcon('warning');
     } else if (!st.installiert) {
-      beschreibung = 'Zentrale nicht installiert';
+      beschreibung = 'Toolbox nicht installiert';
       wert = 'server-installieren';
       t.iconPath = new vscode.ThemeIcon('cloud-download');
     } else {
       const veraltet = p && st.basiskit !== p.version;
-      beschreibung = `Zentrale ${st.basiskit}${veraltet ? ` – ${p.version} verfügbar` : ''} · ${st.laeuft ? 'läuft' : 'angehalten'}`;
+      beschreibung = `Toolbox ${st.basiskit}${veraltet ? ` – ${p.version} verfügbar` : ''} · ${st.laeuft ? 'läuft' : 'angehalten'}`;
       wert = `server-${veraltet ? 'aktualisieren' : 'aktuell'}-${st.laeuft ? 'laeuft' : 'steht'}`;
       t.iconPath = new vscode.ThemeIcon(st.laeuft ? 'vm-running' : 'vm-outline');
     }
@@ -252,7 +252,7 @@ class Serveransicht {
       `**${s.STUFEN_NAME[srv.stufe]}**`,
       `Maschine: ${srv.ssh || 'diese Maschine'}`,
       `Kieselstein: ${srv.kieselstein}${st.kieselsteinVersion ? ` (${st.kieselsteinVersion})` : ''}`,
-      `Zentrale: ${srv.adresse} (Port ${f.portAusVersatz(srv.portVersatz)})`,
+      `Toolbox: ${srv.adresse} (Port ${f.portAusVersatz(srv.portVersatz)})`,
       st.fehler ? `Fehler: ${st.fehler}` : '',
     ].filter(Boolean).join('  \n'));
     t.contextValue = wert;
@@ -272,7 +272,7 @@ function paketInfo() {
  */
 function serverFormular(knoten) {
   const alt = knoten?.srv || null;
-  const panel = vscode.window.createWebviewPanel('kieselsteinAddon.server', alt ? `Server – ${s.STUFEN_NAME[alt.stufe]}` : 'Server eintragen',
+  const panel = vscode.window.createWebviewPanel('kieselsteinTool.server', alt ? `Server – ${s.STUFEN_NAME[alt.stufe]}` : 'Server eintragen',
     vscode.ViewColumn.Active, { enableScripts: true, retainContextWhenHidden: true });
   const nonce = require('node:crypto').randomBytes(16).toString('hex');
   panel.webview.html = f.html(nonce, panel.webview.cspSource);
@@ -344,7 +344,7 @@ async function serverEntfernen(knoten) {
 
 /**
  * Basiskit einrichten oder aktualisieren. Ohne Angabe: alle Server der Kette,
- * in Reihenfolge – so kennt jede Zentrale die Adresse der nächsten.
+ * in Reihenfolge – so kennt jede Toolbox die Adresse der nächsten.
  */
 async function basiskitEinrichten(knoten) {
   try {
@@ -355,7 +355,7 @@ async function basiskitEinrichten(knoten) {
     if (!p) throw new Error('Kein Basiskit-Paket gefunden (in der Erweiterung oder unter build/paket).');
     if (ziele.some((z) => z.stufe === 'produktion')) {
       const ok = await vscode.window.showWarningMessage(
-        `Basiskit ${p.version} auf der Produktion einrichten? Der Addon-Server dort startet dafür neu – Kieselstein selbst nicht.`,
+        `Basiskit ${p.version} auf der Produktion einrichten? Der Tool-Server dort startet dafür neu – Kieselstein selbst nicht.`,
         { modal: true }, 'Einrichten');
       if (ok !== 'Einrichten') return;
     }
@@ -385,19 +385,19 @@ async function basiskitEinrichten(knoten) {
 
 async function serverStarten(knoten) {
   if (!knoten?.srv) return;
-  await mitFortschritt(`${s.STUFEN_NAME[knoten.srv.stufe]}: Addon-Server starten`, () => s.starten(knoten.srv)).catch(fehler);
+  await mitFortschritt(`${s.STUFEN_NAME[knoten.srv.stufe]}: Tool-Server starten`, () => s.starten(knoten.srv)).catch(fehler);
   ansicht.neuLaden();
 }
 
 async function serverAnhalten(knoten) {
   if (!knoten?.srv) return;
-  const ok = await vscode.window.showWarningMessage(`Addon-Server ${s.STUFEN_NAME[knoten.srv.stufe]} anhalten? Alle Addons dort sind dann nicht erreichbar. Kieselstein läuft weiter.`, { modal: true }, 'Anhalten');
+  const ok = await vscode.window.showWarningMessage(`Tool-Server ${s.STUFEN_NAME[knoten.srv.stufe]} anhalten? Alle Tools dort sind dann nicht erreichbar. Kieselstein läuft weiter.`, { modal: true }, 'Anhalten');
   if (ok !== 'Anhalten') return;
-  await mitFortschritt(`${s.STUFEN_NAME[knoten.srv.stufe]}: Addon-Server anhalten`, () => s.anhalten(knoten.srv)).catch(fehler);
+  await mitFortschritt(`${s.STUFEN_NAME[knoten.srv.stufe]}: Tool-Server anhalten`, () => s.anhalten(knoten.srv)).catch(fehler);
   ansicht.neuLaden();
 }
 
-function zentraleOeffnen(knoten) {
+function toolboxOeffnen(knoten) {
   const srv = knoten?.srv || s.ersteStufe(serverListe());
   if (srv) vscode.env.openExternal(vscode.Uri.parse(`${srv.adresse}/`));
 }
@@ -407,24 +407,24 @@ function verwaltungOeffnen(knoten) {
   if (srv) vscode.env.openExternal(vscode.Uri.parse(`${srv.adresse}/verwaltung.xhtml`));
 }
 
-// --- Befehle: Addons ---------------------------------------------------------
+// --- Befehle: Tools ---------------------------------------------------------
 
 function optionen() {
   return { jdkPfad: einstellung('jdk') || undefined, clientLib: einstellung('clientLib') || undefined, melde: (z) => ausgabe.appendLine(z) };
 }
 
-async function addonWaehlen(frage) {
+async function toolWaehlen(frage) {
   const r = wurzel();
-  const passend = w.addonZuDatei(r, vscode.window.activeTextEditor?.document.uri.fsPath);
-  if (passend && passend.name !== 'zentrale') return passend;
-  const liste = w.addons(r).filter((a) => a.name !== 'zentrale');
+  const passend = w.toolZuDatei(r, vscode.window.activeTextEditor?.document.uri.fsPath);
+  if (passend && passend.name !== 'toolbox') return passend;
+  const liste = w.tools(r).filter((a) => a.name !== 'toolbox');
   if (liste.length === 1) return liste[0];
-  const wahl = await vscode.window.showQuickPick(liste.map((a) => ({ label: a.titel, description: a.name, addon: a })), { placeHolder: frage });
-  return wahl?.addon;
+  const wahl = await vscode.window.showQuickPick(liste.map((a) => ({ label: a.titel, description: a.name, tool: a })), { placeHolder: frage });
+  return wahl?.tool;
 }
 
 /**
- * Ein Addon-Projekt anlegen: ein Addon, ein Ordner, ein eigenes Git-Repository.
+ * Ein Tool-Projekt anlegen: ein Tool, ein Ordner, ein eigenes Git-Repository.
  * Vorlage und Basisschicht aus der Erweiterung, die Kieselstein-Client-Bibliotheken
  * vom Server der ersten Stufe. Gibt den Projektordner zurück.
  */
@@ -433,17 +433,17 @@ async function projektAnlegen(ordner, angaben) {
   if (!require('node:fs').existsSync(vorlage)) throw new Error('Projektvorlage fehlt in der Erweiterung.');
   const erste = s.ersteStufe(serverListe());
   if (!erste) throw new Error('Zuerst einen Server eintragen – von dort kommen die Kieselstein-Bibliotheken, gegen die gebaut wird.');
-  w.addonProjektAnlegen(vorlage, ordner, angaben.name, angaben.titel, angaben.beschreibung);
+  w.toolProjektAnlegen(vorlage, ordner, angaben.name, angaben.titel, angaben.beschreibung);
   await bibliothekenHolenNach(ordner, erste);
   const git = (...args) => require('node:child_process').execFileSync('git', args, { cwd: ordner, stdio: 'pipe' });
   try {
     git('init', '-q', '-b', 'main');
     git('add', '-A');
     try {
-      git('commit', '-q', '-m', `Neues Addon „${angaben.titel}" aus dem Basiskit`);
+      git('commit', '-q', '-m', `Neues Tool „${angaben.titel}" aus dem Basiskit`);
     } catch (e) {
       // Git kennt den Namen des Entwicklers noch nicht – dann erstmal ohne Benutzerangabe festhalten
-      git('-c', 'user.name=Kieselstein-Addon', '-c', 'user.email=addon@localhost', 'commit', '-q', '-m', `Neues Addon „${angaben.titel}" aus dem Basiskit`);
+      git('-c', 'user.name=Kieselstein-Tool', '-c', 'user.email=tool@localhost', 'commit', '-q', '-m', `Neues Tool „${angaben.titel}" aus dem Basiskit`);
     }
     ausgabe.appendLine('✔ Git-Repository angelegt (main, erster Commit)');
   } catch (e) {
@@ -459,24 +459,24 @@ async function bibliothekenHolenNach(ordner, erste) {
   return lib;
 }
 
-/** Kieselstein-Bibliotheken ins geöffnete Addon-Projekt holen (nach dem Klonen oder einem Kieselstein-Update). */
+/** Kieselstein-Bibliotheken ins geöffnete Tool-Projekt holen (nach dem Klonen oder einem Kieselstein-Update). */
 async function bibliothekenHolen() {
   try {
     const r = wurzel();
     const erste = s.ersteStufe(serverListe());
     if (!erste) throw new Error('Zuerst einen Server eintragen.');
     await mitFortschritt('Kieselstein-Bibliotheken holen', () => bibliothekenHolenNach(r, erste));
-    vscode.window.showInformationMessage('Kieselstein-Bibliotheken sind da – das Addon lässt sich bauen.');
+    vscode.window.showInformationMessage('Kieselstein-Bibliotheken sind da – das Tool lässt sich bauen.');
   } catch (e) {
     fehler(e);
   }
 }
 
-/** Basisschicht im geöffneten Addon-Projekt auf die Fassung der Erweiterung bringen. */
+/** Basisschicht im geöffneten Tool-Projekt auf die Fassung der Erweiterung bringen. */
 async function basisAktualisieren() {
   try {
     const r = wurzel();
-    if (w.projektArt(r) !== 'addon') throw new Error('Nur in einem Addon-Projekt.');
+    if (w.projektArt(r) !== 'tool') throw new Error('Nur in einem Tool-Projekt.');
     const e = w.basiskitAktualisieren(path.join(kontext.extensionPath, 'projekt'), r);
     ausgabe.appendLine(`✔ Basisschicht ${e.alt || '?'} → ${e.neu}`);
     vscode.window.showInformationMessage(`Basisschicht auf ${e.neu} aktualisiert – bitte bauen, testen und committen.`);
@@ -485,74 +485,74 @@ async function basisAktualisieren() {
   }
 }
 
-/** Beim Öffnen eines Addon-Projekts: fehlen Bibliotheken, ist die Basisschicht alt? */
+/** Beim Öffnen eines Tool-Projekts: fehlen Bibliotheken, ist die Basisschicht alt? */
 async function projektPruefen() {
   const r = wurzel(false);
-  if (!r || w.projektArt(r) !== 'addon') return;
+  if (!r || w.projektArt(r) !== 'tool') return;
   const fsx = require('node:fs');
   if (!fsx.existsSync(path.join(r, '.kieselstein-client', 'lib')) && s.ersteStufe(serverListe())) {
-    const wahl = await vscode.window.showInformationMessage('Diesem Addon-Projekt fehlen die Kieselstein-Bibliotheken (sie kommen nicht mit ins Repository).', 'Jetzt holen');
+    const wahl = await vscode.window.showInformationMessage('Diesem Tool-Projekt fehlen die Kieselstein-Bibliotheken (sie kommen nicht mit ins Repository).', 'Jetzt holen');
     if (wahl) await bibliothekenHolen();
   }
   const projekt = w.basiskitVersion(r);
   const eigen = kontext.extension.packageJSON.version;
   if (projekt && neuer(eigen, projekt)) {
-    const wahl = await vscode.window.showInformationMessage(`Das Addon nutzt die Basisschicht ${projekt}, verfügbar ist ${eigen}.`, 'Aktualisieren', 'Später');
+    const wahl = await vscode.window.showInformationMessage(`Das Tool nutzt die Basisschicht ${projekt}, verfügbar ist ${eigen}.`, 'Aktualisieren', 'Später');
     if (wahl === 'Aktualisieren') await basisAktualisieren();
   }
 }
 
-/** Fragt Name, Titel und Beschreibung eines neuen Addons ab. */
-async function addonAngaben() {
+/** Fragt Name, Titel und Beschreibung eines neuen Tools ab. */
+async function toolAngaben() {
   const name = await vscode.window.showInputBox({
-    title: 'Neues Addon',
-    prompt: 'Name des Addons (wird Adresse, Ordner und Repository), z. B. lieferscheine',
+    title: 'Neues Tool',
+    prompt: 'Name des Tools (wird Adresse, Ordner und Repository), z. B. lieferscheine',
     validateInput: (v) => (/^[a-z][a-z0-9-]{1,40}$/.test(v) ? null : 'Kleinbuchstaben, Ziffern, Bindestrich'),
   });
   if (!name) return null;
-  const titel = await vscode.window.showInputBox({ title: 'Neues Addon', prompt: 'Titel, wie er in der Zentrale steht', value: name.charAt(0).toUpperCase() + name.slice(1) });
+  const titel = await vscode.window.showInputBox({ title: 'Neues Tool', prompt: 'Titel, wie er in der Toolbox steht', value: name.charAt(0).toUpperCase() + name.slice(1) });
   if (!titel) return null;
-  const beschreibung = (await vscode.window.showInputBox({ title: 'Neues Addon', prompt: 'Ein Satz, was das Addon tut' })) || '';
+  const beschreibung = (await vscode.window.showInputBox({ title: 'Neues Tool', prompt: 'Ein Satz, was das Tool tut' })) || '';
   return { name, titel, beschreibung };
 }
 
 /**
- * Neues Addon = neues Projekt mit eigenem Repository. Der Ordner ergibt sich aus
- * der Umgebung: neben dem geöffneten Addon, sonst neben der Kieselstein-Installation
- * der ersten Stufe unter addons/projekte/ – nie in die Ordner, die der Addon-Server selbst nutzt.
+ * Neues Tool = neues Projekt mit eigenem Repository. Der Ordner ergibt sich aus
+ * der Umgebung: neben dem geöffneten Tool, sonst neben der Kieselstein-Installation
+ * der ersten Stufe unter tools/projekte/ – nie in die Ordner, die der Tool-Server selbst nutzt.
  */
-async function addonAnlegen() {
+async function toolAnlegen() {
   try {
-    const angaben = await addonAngaben();
+    const angaben = await toolAngaben();
     if (!angaben) return null;
     const os = require('node:os');
     const fsx = require('node:fs');
     const offen = wurzel(false);
     const erste = s.ersteStufe(serverListe());
     const basis = offen ? path.dirname(offen)
-      : erste && !erste.ssh ? path.join(erste.kieselstein, 'addons', 'projekte')
-        : path.join(os.homedir(), 'kieselstein-addons');
+      : erste && !erste.ssh ? path.join(erste.kieselstein, 'tools', 'projekte')
+        : path.join(os.homedir(), 'kieselstein-tools');
     const vorschlag = path.join(basis, angaben.name);
     const pfad = await vscode.window.showInputBox({
-      title: `Neues Addon „${angaben.titel}"`,
-      prompt: 'Ordner für das Addon – ein eigenes Projekt mit eigenem Git-Repository',
+      title: `Neues Tool „${angaben.titel}"`,
+      prompt: 'Ordner für das Tool – ein eigenes Projekt mit eigenem Git-Repository',
       value: vorschlag,
       validateInput: (v) => {
         const p = (v || '').replace(/^~(?=\/|$)/, os.homedir());
         if (!path.isAbsolute(p)) return `Vollständiger Pfad, z. B. ${vorschlag}`;
-        if (/[\\/]addons[\\/](server|deployments|archiv|config|logs)([\\/]|$)/.test(p) || /[\\/]addons\/?$/.test(p)) {
-          return `Nicht dorthin – diese Ordner nutzt der Addon-Server selbst. Z. B. ${vorschlag}`;
+        if (/[\\/]tools[\\/](server|deployments|archiv|config|logs)([\\/]|$)/.test(p) || /[\\/]tools\/?$/.test(p)) {
+          return `Nicht dorthin – diese Ordner nutzt der Tool-Server selbst. Z. B. ${vorschlag}`;
         }
         if (fsx.existsSync(p) && fsx.readdirSync(p).filter((n) => !n.startsWith('.')).length) return 'Der Ordner ist nicht leer';
         return null;
       },
     });
     if (!pfad) return null;
-    const ordner = await mitFortschritt(`Addon „${angaben.titel}" anlegen`, () =>
+    const ordner = await mitFortschritt(`Tool „${angaben.titel}" anlegen`, () =>
       projektAnlegen(pfad.replace(/^~(?=\/|$)/, os.homedir()), angaben));
     const uri = vscode.Uri.file(ordner);
     if (offen) {
-      const wahl = await vscode.window.showInformationMessage(`Addon „${angaben.titel}" angelegt in ${ordner}.`, 'Hier öffnen', 'In neuem Fenster');
+      const wahl = await vscode.window.showInformationMessage(`Tool „${angaben.titel}" angelegt in ${ordner}.`, 'Hier öffnen', 'In neuem Fenster');
       if (wahl) await vscode.commands.executeCommand('vscode.openFolder', uri, { forceNewWindow: wahl === 'In neuem Fenster' });
     } else {
       await vscode.commands.executeCommand('vscode.openFolder', uri, false);
@@ -565,24 +565,24 @@ async function addonAnlegen() {
 }
 
 /** Bauen und in die erste Stufe laden (Entwicklung, wenn eingetragen, sonst Test). */
-async function inErsteStufe(addonVorgabe) {
+async function inErsteStufe(toolVorgabe) {
   try {
-    const addon = addonVorgabe || await addonWaehlen('Welches Addon laden?');
-    if (!addon) return;
+    const tool = toolVorgabe || await toolWaehlen('Welches Tool laden?');
+    if (!tool) return;
     const erste = s.ersteStufe(serverListe());
-    if (!erste) throw new Error('Kein Test-Server eingetragen – in der Seitenleiste „Kieselstein-Addons" einen Server eintragen.');
+    if (!erste) throw new Error('Kein Test-Server eingetragen – in der Seitenleiste „Kieselstein-Tools" einen Server eintragen.');
     const stufe = s.STUFEN_NAME[erste.stufe];
-    const e = await mitFortschritt(`${addon.titel}: bauen und in ${stufe} laden`, async (fortschritt) => {
+    const e = await mitFortschritt(`${tool.titel}: bauen und in ${stufe} laden`, async (fortschritt) => {
       fortschritt.report({ message: 'bauen …' });
-      const war = await w.bauen(wurzel(), addon.name, optionen());
+      const war = await w.bauen(wurzel(), tool.name, optionen());
       fortschritt.report({ message: `in ${stufe} laden …` });
       return s.inErsteStufeLaden(war, serverListe(), { melde: (m) => ausgabe.appendLine(m) });
     });
     ausgabe.appendLine(`✔ ${e.name} läuft in ${stufe} (nach ${e.sekunden} s)`);
     ansicht.neuLaden();
     // nicht abwarten: die Meldung bleibt stehen, der Befehl ist fertig
-    vscode.window.showInformationMessage(`${addon.titel} läuft in ${stufe}.`, 'Öffnen').then((auf) => {
-      if (auf) vscode.env.openExternal(vscode.Uri.parse(`${e.adresse}/${addon.name}/`));
+    vscode.window.showInformationMessage(`${tool.titel} läuft in ${stufe}.`, 'Öffnen').then((auf) => {
+      if (auf) vscode.env.openExternal(vscode.Uri.parse(`${e.adresse}/${tool.name}/`));
     });
     return e;
   } catch (e) {
@@ -592,20 +592,20 @@ async function inErsteStufe(addonVorgabe) {
 
 async function testen() {
   try {
-    const addon = await addonWaehlen('Welches Addon testen?');
-    if (!addon) return;
-    await mitFortschritt(`${addon.titel}: Tests`, () => w.testen(wurzel(), addon.name, optionen()));
+    const tool = await toolWaehlen('Welches Tool testen?');
+    if (!tool) return;
+    await mitFortschritt(`${tool.titel}: Tests`, () => w.testen(wurzel(), tool.name, optionen()));
     ausgabe.appendLine('✔ Tests bestanden');
-    vscode.window.showInformationMessage(`${addon.titel}: Tests bestanden.`);
+    vscode.window.showInformationMessage(`${tool.titel}: Tests bestanden.`);
   } catch (e) {
     fehler(e);
   }
 }
 
 async function oeffnen() {
-  const addon = await addonWaehlen('Welches Addon öffnen?');
+  const tool = await toolWaehlen('Welches Tool öffnen?');
   const erste = s.ersteStufe(serverListe());
-  if (addon && erste) vscode.env.openExternal(vscode.Uri.parse(`${erste.adresse}/${addon.name}/`));
+  if (tool && erste) vscode.env.openExternal(vscode.Uri.parse(`${erste.adresse}/${tool.name}/`));
 }
 
 async function fassadeNachschlagen() {
@@ -632,30 +632,30 @@ let liveTakt = null;
 
 function liveAnzeigen() {
   if (live) {
-    liveLeiste.text = `$(flame) Live: ${live.addon}`;
+    liveLeiste.text = `$(flame) Live: ${live.tool}`;
     liveLeiste.tooltip = 'Live-Modus: Änderungen erscheinen von selbst im Browser. Klicken zum Beenden.';
-    liveLeiste.command = 'kieselsteinAddon.liveBeenden';
+    liveLeiste.command = 'kieselsteinTool.liveBeenden';
     liveLeiste.show();
   } else {
     liveLeiste.hide();
   }
 }
 
-/** Live-Modus für ein Addon starten – auf der ersten Stufe, die diese Maschine sein muss. */
-async function liveStarten(addonVorgabe) {
+/** Live-Modus für ein Tool starten – auf der ersten Stufe, die diese Maschine sein muss. */
+async function liveStarten(toolVorgabe) {
   try {
-    const addon = addonVorgabe || await addonWaehlen('Welches Addon live entwickeln?');
-    if (!addon) return null;
-    if (live && live.addon === addon.name) return live;
+    const tool = toolVorgabe || await toolWaehlen('Welches Tool live entwickeln?');
+    if (!tool) return null;
+    if (live && live.tool === tool.name) return live;
     if (live) await liveBeenden();
     const erste = s.ersteStufe(serverListe());
     if (!erste) throw new Error('Kein Test- oder Entwicklungsserver eingetragen.');
     const r = wurzel();
-    const l = new Live({ wurzel: r, addon: addon.name, server: erste, optionen: optionen(), melde: (m) => ausgabe.appendLine(m) });
-    await mitFortschritt(`Live-Modus ${addon.titel}`, () => l.starten());
+    const l = new Live({ wurzel: r, tool: tool.name, server: erste, optionen: optionen(), melde: (m) => ausgabe.appendLine(m) });
+    await mitFortschritt(`Live-Modus ${tool.titel}`, () => l.starten());
     live = l;
     // Beobachtet die Dateien selbst – auch Änderungen, die ein Agent schreibt, nicht nur gespeicherte Editoren.
-    const muster = w.projektArt(r) === 'addon' ? '**/*' : `{${addon.name},basis}/**/*`;
+    const muster = w.projektArt(r) === 'tool' ? '**/*' : `{${tool.name},basis}/**/*`;
     liveBeobachter = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(r, muster));
     const merken = (uri) => {
       if (!live || /[\\/]build[\\/]|[\\/]\.gradle[\\/]/.test(uri.fsPath)) return;
@@ -672,8 +672,8 @@ async function liveStarten(addonVorgabe) {
     liveBeobachter.onDidDelete(merken);
     liveAnzeigen();
     ansicht.neuLaden();
-    vscode.window.showInformationMessage(`Live-Modus ${addon.titel}: Änderungen erscheinen von selbst.`, 'Öffnen').then((auf) => {
-      if (auf) vscode.env.openExternal(vscode.Uri.parse(`${erste.adresse}/${addon.name}/`));
+    vscode.window.showInformationMessage(`Live-Modus ${tool.titel}: Änderungen erscheinen von selbst.`, 'Öffnen').then((auf) => {
+      if (auf) vscode.env.openExternal(vscode.Uri.parse(`${erste.adresse}/${tool.name}/`));
     });
     return live;
   } catch (e) {
@@ -689,24 +689,24 @@ async function liveBeenden() {
   liveBeobachter?.dispose();
   liveBeobachter = null;
   liveAnzeigen();
-  await mitFortschritt(`Live-Modus ${l.addon} beenden`, () => l.beenden()).catch(fehler);
+  await mitFortschritt(`Live-Modus ${l.tool} beenden`, () => l.beenden()).catch(fehler);
   ansicht.neuLaden();
 }
 
-/** Nach einem Neustart des Editors: noch ausgepackte Addons finden und anbieten. */
+/** Nach einem Neustart des Editors: noch ausgepackte Tools finden und anbieten. */
 async function liveWiederfinden() {
   const erste = s.ersteStufe(serverListe());
   if (!erste || erste.ssh) return;
   const laufend = Live.laufende(erste);
   if (!laufend.length || live) return;
   const r = wurzel(false);
-  const addon = r && w.addons(r).find((a) => a.name === laufend[0]);
-  if (!addon) return;
-  const wahl = await vscode.window.showInformationMessage(`${addon.titel} läuft noch im Live-Modus.`, 'Fortsetzen', 'Beenden');
-  if (wahl === 'Fortsetzen') await liveStarten(addon);
+  const tool = r && w.tools(r).find((a) => a.name === laufend[0]);
+  if (!tool) return;
+  const wahl = await vscode.window.showInformationMessage(`${tool.titel} läuft noch im Live-Modus.`, 'Fortsetzen', 'Beenden');
+  if (wahl === 'Fortsetzen') await liveStarten(tool);
   if (wahl === 'Beenden') {
-    const l = new Live({ wurzel: r, addon: addon.name, server: erste, optionen: optionen(), melde: (m) => ausgabe.appendLine(m) });
-    await mitFortschritt(`Live-Modus ${addon.titel} beenden`, () => l.beenden()).catch(fehler);
+    const l = new Live({ wurzel: r, tool: tool.name, server: erste, optionen: optionen(), melde: (m) => ausgabe.appendLine(m) });
+    await mitFortschritt(`Live-Modus ${tool.titel} beenden`, () => l.beenden()).catch(fehler);
   }
 }
 
@@ -735,26 +735,26 @@ function neuer(a, b) {
 async function updatePruefen(vonHand = false) {
   const repo = githubRepo();
   if (!repo) return;
-  const zuletzt = kontext.globalState.get('kieselsteinAddon.updateGeprueft', 0);
+  const zuletzt = kontext.globalState.get('kieselsteinTool.updateGeprueft', 0);
   if (!vonHand && Date.now() - zuletzt < 24 * 3600 * 1000) return;
   try {
-    const r = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, { headers: { 'User-Agent': 'kieselstein-addon' }, signal: AbortSignal.timeout(8000) });
+    const r = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, { headers: { 'User-Agent': 'kieselstein-tool' }, signal: AbortSignal.timeout(8000) });
     if (!r.ok) throw new Error(`GitHub antwortet mit ${r.status}`);
     const release = await r.json();
-    await kontext.globalState.update('kieselsteinAddon.updateGeprueft', Date.now());
+    await kontext.globalState.update('kieselsteinTool.updateGeprueft', Date.now());
     const version = String(release.tag_name || '').replace(/^v/, '');
     const jetzt = kontext.extension.packageJSON.version;
     const vsix = (release.assets || []).find((a) => a.name.endsWith('.vsix'));
     if (!vsix || !neuer(version, jetzt)) {
-      if (vonHand) vscode.window.showInformationMessage(`Kieselstein-Addon-Erweiterung ${jetzt} ist aktuell.`);
+      if (vonHand) vscode.window.showInformationMessage(`Kieselstein-Tool-Erweiterung ${jetzt} ist aktuell.`);
       return;
     }
     const wahl = await vscode.window.showInformationMessage(
-      `Kieselstein-Addon-Erweiterung ${version} ist verfügbar (installiert: ${jetzt}). Danach lässt sich auch das Basiskit auf den Servern aktualisieren.`,
+      `Kieselstein-Tool-Erweiterung ${version} ist verfügbar (installiert: ${jetzt}). Danach lässt sich auch das Basiskit auf den Servern aktualisieren.`,
       'Aktualisieren', 'Später');
     if (wahl !== 'Aktualisieren') return;
     await mitFortschritt(`Erweiterung ${version} installieren`, async () => {
-      const d = await fetch(vsix.browser_download_url, { headers: { 'User-Agent': 'kieselstein-addon' } });
+      const d = await fetch(vsix.browser_download_url, { headers: { 'User-Agent': 'kieselstein-tool' } });
       if (!d.ok) throw new Error(`Download gescheitert (${d.status})`);
       const datei = path.join(require('node:os').tmpdir(), vsix.name);
       require('node:fs').writeFileSync(datei, Buffer.from(await d.arrayBuffer()));
@@ -790,8 +790,8 @@ async function umgebungWaehlen(name) {
     if (!w) return;
     name = w.name;
   }
-  await kontext.globalState.update('kieselsteinAddon.aktiveUmgebung', name || undefined);
-  if (baum) baum.title = `Addons${name ? ' · ' + name : ''}`;
+  await kontext.globalState.update('kieselsteinTool.aktiveUmgebung', name || undefined);
+  if (baum) baum.title = `Tools${name ? ' · ' + name : ''}`;
   ansicht.neuLaden();
   await aktualisieren();
 }
@@ -805,29 +805,29 @@ async function aktualisieren() {
   const erste = s.ersteStufe(serverListe());
   if (!erste) {
     leiste.text = '$(server) Kieselstein: Server eintragen';
-    leiste.command = 'kieselsteinAddon.serverEintragen';
+    leiste.command = 'kieselsteinTool.serverEintragen';
     return;
   }
   const st = await s.stand(erste);
   if (nr !== abfrage) return;
-  const laeuft = (st.addons || []).filter((a) => a.zustand === 'läuft').length;
+  const laeuft = (st.tools || []).filter((a) => a.zustand === 'läuft').length;
   const u = aktiveUmgebung();
-  leiste.text = `$(server) ${u ? `${u.kunde} · ` : ''}${s.STUFEN_NAME[erste.stufe]} · ${st.installiert ? `${laeuft}/${st.addons.length} Addons` : 'Zentrale fehlt'}`;
-  leiste.tooltip = `Addons werden nach ${s.STUFEN_NAME[erste.stufe]} geladen (${erste.adresse})`;
-  leiste.command = 'kieselsteinAddon.umgebungWaehlen';
+  leiste.text = `$(server) ${u ? `${u.kunde} · ` : ''}${s.STUFEN_NAME[erste.stufe]} · ${st.installiert ? `${laeuft}/${st.tools.length} Tools` : 'Toolbox fehlt'}`;
+  leiste.tooltip = `Tools werden nach ${s.STUFEN_NAME[erste.stufe]} geladen (${erste.adresse})`;
+  leiste.command = 'kieselsteinTool.umgebungWaehlen';
 }
 
 function activate(k) {
   kontext = k;
-  ausgabe = vscode.window.createOutputChannel('Kieselstein Addons');
+  ausgabe = vscode.window.createOutputChannel('Kieselstein Tools');
   leiste = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 50);
   leiste.show();
   ansicht = new Serveransicht();
   liveLeiste = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 49);
   liveLeiste.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');
   k.subscriptions.push(liveLeiste, { dispose: () => liveBeobachter?.dispose() });
-  // Seitenleiste: alle Addons, je Zeile wo sie in der aktiven Umgebung laufen; Klick öffnet die Detailseite
-  const liste = new AddonListe({
+  // Seitenleiste: alle Tools, je Zeile wo sie in der aktiven Umgebung laufen; Klick öffnet die Detailseite
+  const liste = new ToolListe({
     umgebung: () => {
       const u = aktiveUmgebung();
       return u ? { kunde: u.kunde, server: s.kette(serverListe()) } : (serverListe().length ? { kunde: 'Eigene Serverliste', server: s.kette(serverListe()) } : null);
@@ -836,18 +836,18 @@ function activate(k) {
   });
   const neuLadenAlt = ansicht.neuLaden.bind(ansicht);
   ansicht.neuLaden = () => { neuLadenAlt(); liste.neuLaden(); };
-  baum = vscode.window.createTreeView('kieselsteinAddon.server', { treeDataProvider: liste });
-  baum.title = `Addons${aktiveUmgebung() ? ' · ' + aktiveUmgebung().kunde : ''}`;
+  baum = vscode.window.createTreeView('kieselsteinTool.server', { treeDataProvider: liste });
+  baum.title = `Tools${aktiveUmgebung() ? ' · ' + aktiveUmgebung().kunde : ''}`;
   baum.onDidChangeVisibility((e) => { if (e.visible) ansicht.neuLaden(); });
   k.subscriptions.push(baum);
   einstellungenUmziehen().catch((e) => ausgabe.appendLine(`Einstellungen umziehen: ${e.message}`)).finally(() => aktualisieren().catch(() => {}));
   const takt = setInterval(() => aktualisieren().catch(() => {}), 15000);
-  const detail = new AddonDetail(vscode, {
+  const detail = new ToolDetail(vscode, {
     umgebungen: () => umgebungen.umgebungen(),
     aktiv: () => aktiveUmgebung()?.kunde || null,
     projekte: () => umgebungen.projekteJetzt(),
-    zentraleLokal: () => s.paket(k.extensionPath, (vscode.workspace.workspaceFolders || []).map((x) => x.uri.fsPath)
-      .find((o) => require('node:fs').existsSync(path.join(o, 'zentrale'))) || null),
+    toolboxLokal: () => s.paket(k.extensionPath, (vscode.workspace.workspaceFolders || []).map((x) => x.uri.fsPath)
+      .find((o) => require('node:fs').existsSync(path.join(o, 'toolbox'))) || null),
     projektOeffnen: (name) => umgebungen.projektOeffnen(name),
     uebersicht: (kunde) => { umgebungen.aktiv = kunde; umgebungen.oeffnen(); },
   });
@@ -857,37 +857,37 @@ function activate(k) {
     aktivSetzen: (name) => umgebungWaehlen(name),
     // im Basiskit-Repo selbst: das frisch gebaute Paket aus build/paket
     basiskitWurzel: () => (vscode.workspace.workspaceFolders || []).map((x) => x.uri.fsPath)
-      .find((o) => require('node:fs').existsSync(path.join(o, 'zentrale'))) || null,
+      .find((o) => require('node:fs').existsSync(path.join(o, 'toolbox'))) || null,
   });
 
   const befehle = {
-    'kieselsteinAddon.serverEintragen': serverEintragen,
-    'kieselsteinAddon.serverEntfernen': serverEntfernen,
-    'kieselsteinAddon.serverBearbeiten': serverBearbeiten,
-    'kieselsteinAddon.basiskitEinrichten': basiskitEinrichten,
-    'kieselsteinAddon.serverStarten': serverStarten,
-    'kieselsteinAddon.serverAnhalten': serverAnhalten,
-    'kieselsteinAddon.zentraleOeffnen': zentraleOeffnen,
-    'kieselsteinAddon.verwaltungOeffnen': verwaltungOeffnen,
-    'kieselsteinAddon.ansichtNeuLaden': () => ansicht.neuLaden(),
-    'kieselsteinAddon.anlegen': addonAnlegen,
-    'kieselsteinAddon.inDenTest': inErsteStufe,
-    'kieselsteinAddon.testen': testen,
-    'kieselsteinAddon.oeffnen': oeffnen,
-    'kieselsteinAddon.fassade': fassadeNachschlagen,
-    'kieselsteinAddon.updatePruefen': () => updatePruefen(true),
-    'kieselsteinAddon.liveStarten': liveStarten,
-    'kieselsteinAddon.liveBeenden': liveBeenden,
-    'kieselsteinAddon.bibliothekenHolen': bibliothekenHolen,
-    'kieselsteinAddon.basisAktualisieren': basisAktualisieren,
-    'kieselsteinAddon.umgebungen': () => umgebungen.oeffnen(),
-    'kieselsteinAddon.umgebungWaehlen': () => umgebungWaehlen(),
-    'kieselsteinAddon.addonDetail': (name) => detail.oeffnen(name),
-    'kieselsteinAddon.projektOeffnen': (name) => umgebungen.projektOeffnen(typeof name === 'string' ? name : name?.addon?.name || name?.p?.name),
+    'kieselsteinTool.serverEintragen': serverEintragen,
+    'kieselsteinTool.serverEntfernen': serverEntfernen,
+    'kieselsteinTool.serverBearbeiten': serverBearbeiten,
+    'kieselsteinTool.basiskitEinrichten': basiskitEinrichten,
+    'kieselsteinTool.serverStarten': serverStarten,
+    'kieselsteinTool.serverAnhalten': serverAnhalten,
+    'kieselsteinTool.toolboxOeffnen': toolboxOeffnen,
+    'kieselsteinTool.verwaltungOeffnen': verwaltungOeffnen,
+    'kieselsteinTool.ansichtNeuLaden': () => ansicht.neuLaden(),
+    'kieselsteinTool.anlegen': toolAnlegen,
+    'kieselsteinTool.inDenTest': inErsteStufe,
+    'kieselsteinTool.testen': testen,
+    'kieselsteinTool.oeffnen': oeffnen,
+    'kieselsteinTool.fassade': fassadeNachschlagen,
+    'kieselsteinTool.updatePruefen': () => updatePruefen(true),
+    'kieselsteinTool.liveStarten': liveStarten,
+    'kieselsteinTool.liveBeenden': liveBeenden,
+    'kieselsteinTool.bibliothekenHolen': bibliothekenHolen,
+    'kieselsteinTool.basisAktualisieren': basisAktualisieren,
+    'kieselsteinTool.umgebungen': () => umgebungen.oeffnen(),
+    'kieselsteinTool.umgebungWaehlen': () => umgebungWaehlen(),
+    'kieselsteinTool.toolDetail': (name) => detail.oeffnen(name),
+    'kieselsteinTool.projektOeffnen': (name) => umgebungen.projektOeffnen(typeof name === 'string' ? name : name?.tool?.name || name?.p?.name),
   };
   for (const [id, f] of Object.entries(befehle)) k.subscriptions.push(vscode.commands.registerCommand(id, f));
   k.subscriptions.push(ausgabe, leiste, { dispose: () => clearInterval(takt) },
-    vscode.workspace.onDidChangeConfiguration((e) => { if (e.affectsConfiguration('kieselsteinAddon')) { ansicht.neuLaden(); aktualisieren(); } }));
+    vscode.workspace.onDidChangeConfiguration((e) => { if (e.affectsConfiguration('kieselsteinTool')) { ansicht.neuLaden(); aktualisieren(); } }));
 
   setTimeout(() => updatePruefen(false), 10000);
   setTimeout(() => liveWiederfinden().catch(() => {}), 3000);

@@ -14,16 +14,16 @@ const pruefen = async (name, f) => {
 };
 
 exports.run = async () => {
-  const ext = vscode.extensions.getExtension('freudenthaler.kieselstein-addon');
+  const ext = vscode.extensions.getExtension('freudenthaler.kieselstein-tool');
   assert.ok(ext, 'Erweiterung nicht gefunden');
   const api = await ext.activate();
 
   await pruefen('Befehle registriert', async () => {
     const alle = await vscode.commands.getCommands(true);
-    for (const id of ['serverEintragen', 'basiskitEinrichten', 'serverStarten', 'serverAnhalten', 'zentraleOeffnen', 'anlegen', 'inDenTest', 'testen', 'fassade']) {
-      assert.ok(alle.includes(`kieselsteinAddon.${id}`), `kieselsteinAddon.${id} fehlt`);
+    for (const id of ['serverEintragen', 'basiskitEinrichten', 'serverStarten', 'serverAnhalten', 'toolboxOeffnen', 'anlegen', 'inDenTest', 'testen', 'fassade']) {
+      assert.ok(alle.includes(`kieselsteinTool.${id}`), `kieselsteinTool.${id} fehlt`);
     }
-    assert.ok(!alle.includes('kieselsteinAddon.protokoll'), 'Protokoll-Befehl sollte entfernt sein');
+    assert.ok(!alle.includes('kieselsteinTool.protokoll'), 'Protokoll-Befehl sollte entfernt sein');
   });
 
   let knoten;
@@ -36,21 +36,21 @@ exports.run = async () => {
     }
     console.log('    ' + namen.join('\n    '));
     assert.deepStrictEqual(knoten.map((k) => k.srv.stufe), api.server.kette(api.serverListe()).map((x) => x.stufe));
-    assert.ok(namen.every((n) => /Zentrale \d+\.\d+\.\d+/.test(n)), 'nicht überall eine Zentrale');
-    const addons = await api.ansicht.getChildren(knoten[0]);
-    assert.ok(addons.some((a) => a.addon.name === 'zentrale'), 'erste Stufe zeigt keine Addons');
+    assert.ok(namen.every((n) => /Toolbox \d+\.\d+\.\d+/.test(n)), 'nicht überall eine Toolbox');
+    const tools = await api.ansicht.getChildren(knoten[0]);
+    assert.ok(tools.some((a) => a.tool.name === 'toolbox'), 'erste Stufe zeigt keine Tools');
   });
 
-  await pruefen('Addon bauen und in die erste Stufe laden (Entwicklung)', async () => {
-    const r = await vscode.commands.executeCommand('kieselsteinAddon.inDenTest', { name: 'auftraege', titel: 'Aufträge' });
+  await pruefen('Tool bauen und in die erste Stufe laden (Entwicklung)', async () => {
+    const r = await vscode.commands.executeCommand('kieselsteinTool.inDenTest', { name: 'auftraege', titel: 'Aufträge' });
     assert.ok(r, 'kein Ergebnis');
     assert.strictEqual(r.stufe, 'entwicklung');
   });
 
   await pruefen('Basiskit auf der ersten Stufe aktualisieren', async () => {
-    await vscode.commands.executeCommand('kieselsteinAddon.basiskitEinrichten', knoten[0]);
+    await vscode.commands.executeCommand('kieselsteinTool.basiskitEinrichten', knoten[0]);
     const st = await api.server.stand(knoten[0].srv);
-    const paket = vscode.extensions.getExtension('freudenthaler.kieselstein-addon').packageJSON.version;
+    const paket = vscode.extensions.getExtension('freudenthaler.kieselstein-tool').packageJSON.version;
     assert.ok(st.laeuft && st.basiskit === paket, JSON.stringify(st));
   });
 
@@ -74,9 +74,9 @@ exports.run = async () => {
   });
 
   await pruefen('Formular öffnet sich (neu und bearbeiten)', async () => {
-    vscode.commands.executeCommand('kieselsteinAddon.serverEintragen');
+    vscode.commands.executeCommand('kieselsteinTool.serverEintragen');
     await new Promise((r) => setTimeout(r, 1500));
-    vscode.commands.executeCommand('kieselsteinAddon.serverBearbeiten', knoten[0]);
+    vscode.commands.executeCommand('kieselsteinTool.serverBearbeiten', knoten[0]);
     await new Promise((r) => setTimeout(r, 1500));
     const offen = vscode.window.tabGroups.all.flatMap((g) => g.tabs).map((t) => t.label);
     assert.ok(offen.includes('Server eintragen') && offen.includes('Server – Entwicklung'), offen.join(', '));
@@ -85,13 +85,13 @@ exports.run = async () => {
 
   await pruefen('Update-Prüfung: Versionen vergleichen, Repo erkennen', async () => {
     assert.ok(api.neuer('0.2.1', '0.2.0') && api.neuer('1.0.0', '0.9.9') && !api.neuer('0.2.0', '0.2.0') && !api.neuer('0.1.9', '0.2.0'));
-    assert.strictEqual(api.githubRepo(), 'mifreudenthaler/kieselstein-addon-basiskit');
+    assert.strictEqual(api.githubRepo(), 'mifreudenthaler/kieselstein-tool-basiskit');
   });
 
   await pruefen('Freigabe-Schlüssel aus der Kette übernommen', async () => {
     const k = await api.schluessel();
     const letzter = knoten[knoten.length - 1].srv;
-    const r = await api.server.ausfuehren(letzter, `cat '${letzter.kieselstein}/addons/config/freigabe.schluessel'`);
+    const r = await api.server.ausfuehren(letzter, `cat '${letzter.kieselstein}/tools/config/freigabe.schluessel'`);
     assert.strictEqual(k, r.aus.trim());
   });
 };

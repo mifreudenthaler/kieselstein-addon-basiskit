@@ -1,4 +1,4 @@
-// Addon „Aufträge": die Auftragsliste mit aktuellem Status.
+// Tool „Aufträge": die Auftragsliste mit aktuellem Status.
 apply plugin: 'war'
 version = '0.3.1'
 
@@ -11,7 +11,7 @@ dependencies {
 
 processResources {
     inputs.property('version', project.version)
-    filesMatching('addon.properties') { expand(version: project.version) }
+    filesMatching('tool.properties') { expand(version: project.version) }
 }
 
 war {

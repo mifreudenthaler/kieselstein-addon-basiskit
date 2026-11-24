@@ -1,10 +1,10 @@
 'use strict';
 /*
- * Das Fenster „Addon-Umgebungen" in VS Code: zeigt je Kunde, was auf seinen Servern läuft,
+ * Das Fenster „Tool-Umgebungen" in VS Code: zeigt je Kunde, was auf seinen Servern läuft,
  * und bringt Pakete von links nach rechts (oder zurück). Jede Aktion fragt vorher nach,
  * sichert das laufende Paket ins Archiv und prüft danach den Server neu.
  *
- * Eingetragen werden Umgebungen in den Benutzereinstellungen (kieselsteinAddon.umgebungen):
+ * Eingetragen werden Umgebungen in den Benutzereinstellungen (kieselsteinTool.umgebungen):
  *   [{ "kunde": "Auberg", "server": [{ "stufe": "test", "ssh": "root@…", "kieselstein": "/opt/kieselstein",
  *      "adresse": "http://…:8380" }, …] }]
  */
@@ -45,7 +45,7 @@ class UmgebungenPanel {
     if (this.panel) {
       this.panel.reveal();
     } else {
-      this.panel = vscode.window.createWebviewPanel('kieselsteinAddon.umgebungen', 'Addon-Umgebungen', vscode.ViewColumn.Active, { enableScripts: true, retainContextWhenHidden: true });
+      this.panel = vscode.window.createWebviewPanel('kieselsteinTool.umgebungen', 'Tool-Umgebungen', vscode.ViewColumn.Active, { enableScripts: true, retainContextWhenHidden: true });
       this.panel.onDidDispose(() => { this.panel = null; });
       this.panel.webview.onDidReceiveMessage((m) => this.nachricht(m).catch((e) => this.fehler(e)));
     }
@@ -82,7 +82,7 @@ class UmgebungenPanel {
     this.projekte = projekte;
     return seite.modell(um, z, projekte, {
       vergleich: u.vergleich, abstand: u.abstand,
-      zentraleLokal: s.paket(this.k.extensionPath, this.h.basiskitWurzel()),
+      toolboxLokal: s.paket(this.k.extensionPath, this.h.basiskitWurzel()),
     });
   }
 
@@ -123,17 +123,17 @@ class UmgebungenPanel {
       case 'eintragen':
         return this.eintragen();
       case 'weiter':
-        return this.weiter(m.addon, m.von, m.nach);
+        return this.weiter(m.tool, m.von, m.nach);
       case 'holen':
-        return this.zurueckholen(m.addon, m.von, m.nach);
+        return this.zurueckholen(m.tool, m.von, m.nach);
       case 'version':
-        return this.versionWaehlen(m.addon, m.stufe);
+        return this.versionWaehlen(m.tool, m.stufe);
       case 'projekt':
-        return this.projektOeffnen(m.addon);
+        return this.projektOeffnen(m.tool);
       case 'link':
         return vscode.env.openExternal(vscode.Uri.parse(m.url));
       case 'bearbeiten':
-        return vscode.commands.executeCommand('workbench.action.openSettingsJson', { revealSetting: { key: 'kieselsteinAddon.umgebungen', edit: true } });
+        return vscode.commands.executeCommand('workbench.action.openSettingsJson', { revealSetting: { key: 'kieselsteinTool.umgebungen', edit: true } });
       default:
     }
   }
@@ -171,34 +171,34 @@ class UmgebungenPanel {
     await this.pruefen();
   }
 
-  async weiter(addon, von, nach) {
+  async weiter(tool, von, nach) {
     const ziel = this.server(nach);
-    if (addon === 'zentrale') return this.basiskit(ziel);
+    if (tool === 'toolbox') return this.basiskit(ziel);
     if (nach === 'produktion' && von === 'lokal') throw new Error('In die Produktion nur aus dem Test.');
-    const p = this.projekte?.find((x) => x.name === addon);
+    const p = this.projekte?.find((x) => x.name === tool);
     const quelle = von === 'lokal' ? `Lokal (${p ? p.commit + (p.geaendert ? ' mit ungesicherten Änderungen' : '') : '?'})` : s.STUFEN_NAME[von];
-    if (!(await this.rueckfrage(`${addon} aus ${quelle} nach ${this.ziel(nach)} bringen?`, 'Bringen', nach === 'produktion'))) return;
-    await this.tun(`${addon} → ${this.ziel(nach)}`, async (melde) => {
-      const war = von === 'lokal' ? await u.bauen(p, null, { melde, umgebung: this.bauUmgebung() }) : await u.holen(this.server(von), `deployments/${addon}.war`, { melde });
+    if (!(await this.rueckfrage(`${tool} aus ${quelle} nach ${this.ziel(nach)} bringen?`, 'Bringen', nach === 'produktion'))) return;
+    await this.tun(`${tool} → ${this.ziel(nach)}`, async (melde) => {
+      const war = von === 'lokal' ? await u.bauen(p, null, { melde, umgebung: this.bauUmgebung() }) : await u.holen(this.server(von), `deployments/${tool}.war`, { melde });
       await u.installieren(ziel, war, { anlass: von === 'lokal' ? `aus-lokal-${p.commit}` : `aus-${von}`, melde });
-      return `${addon} läuft jetzt in ${this.ziel(nach)} – aus ${quelle}.`;
+      return `${tool} läuft jetzt in ${this.ziel(nach)} – aus ${quelle}.`;
     });
   }
 
-  async zurueckholen(addon, von, nach) {
-    if (!(await this.rueckfrage(`${addon} aus ${s.STUFEN_NAME[von]} zurück nach ${this.ziel(nach)} holen? Dort läuft dann derselbe Stand wie in ${s.STUFEN_NAME[von]}.`, 'Holen', nach === 'produktion'))) return;
-    await this.tun(`${addon} ← ${s.STUFEN_NAME[von]}`, async (melde) => {
-      const war = await u.holen(this.server(von), `deployments/${addon}.war`, { melde });
+  async zurueckholen(tool, von, nach) {
+    if (!(await this.rueckfrage(`${tool} aus ${s.STUFEN_NAME[von]} zurück nach ${this.ziel(nach)} holen? Dort läuft dann derselbe Stand wie in ${s.STUFEN_NAME[von]}.`, 'Holen', nach === 'produktion'))) return;
+    await this.tun(`${tool} ← ${s.STUFEN_NAME[von]}`, async (melde) => {
+      const war = await u.holen(this.server(von), `deployments/${tool}.war`, { melde });
       await u.installieren(this.server(nach), war, { anlass: `aus-${von}`, melde });
-      return `${addon} in ${this.ziel(nach)} hat jetzt den Stand aus ${s.STUFEN_NAME[von]}.`;
+      return `${tool} in ${this.ziel(nach)} hat jetzt den Stand aus ${s.STUFEN_NAME[von]}.`;
     });
   }
 
   /** Eine bestimmte Version in eine Stufe: Commit aus dem Projekt, Paket aus dem Archiv, oder aus einer anderen Stufe. */
-  async versionWaehlen(addon, stufe) {
+  async versionWaehlen(tool, stufe) {
     const um = this.umgebung();
     const z = this.zustaende.get(um.kunde) || new Map();
-    const p = this.projekte?.find((x) => x.name === addon);
+    const p = this.projekte?.find((x) => x.name === tool);
     const tag = (ms) => (ms ? new Date(ms).toLocaleString('de-AT', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
     const eintraege = [];
     if (stufe !== 'produktion' && p) {
@@ -208,42 +208,42 @@ class UmgebungenPanel {
     for (const srv of um.server) {
       const zz = z.get(srv.stufe);
       if (!zz || !zz.erreichbar) continue;
-      const a = zz.addons[addon];
+      const a = zz.tools[tool];
       if (a && srv.stufe !== stufe) {
         eintraege.push({ kind: vscode.QuickPickItemKind.Separator, label: `Läuft in ${s.STUFEN_NAME[srv.stufe]}` });
-        eintraege.push({ label: `$(server) ${a.version || ''} ${a.commit || '#' + a.sha.slice(0, 7)}`, description: tag(a.zeit), art: 'server', stufe: srv.stufe, quelle: `deployments/${addon}.war` });
+        eintraege.push({ label: `$(server) ${a.version || ''} ${a.commit || '#' + a.sha.slice(0, 7)}`, description: tag(a.zeit), art: 'server', stufe: srv.stufe, quelle: `deployments/${tool}.war` });
       }
-      const archiv = (zz.archiv || []).filter((x) => seite.archivVon(x.datei, addon));
+      const archiv = (zz.archiv || []).filter((x) => seite.archivVon(x.datei, tool));
       if (archiv.length) {
         eintraege.push({ kind: vscode.QuickPickItemKind.Separator, label: `Archiv in ${s.STUFEN_NAME[srv.stufe]}` });
         for (const x of archiv) eintraege.push({ label: `$(archive) ${x.version || ''} ${x.commit || '#' + x.sha.slice(0, 7)}`, description: tag(x.zeit), detail: x.datei, art: 'server', stufe: srv.stufe, quelle: `archiv/${x.datei}` });
       }
     }
     if (!eintraege.some((x) => x.art)) {
-      vscode.window.showInformationMessage(`Für ${addon} gibt es keine andere Version${stufe === 'produktion' ? ' (in die Produktion wird nicht aus dem Projekt gebaut)' : ''}.`);
+      vscode.window.showInformationMessage(`Für ${tool} gibt es keine andere Version${stufe === 'produktion' ? ' (in die Produktion wird nicht aus dem Projekt gebaut)' : ''}.`);
       return;
     }
-    const w = await vscode.window.showQuickPick(eintraege, { title: `${addon} in ${this.ziel(stufe)}: Version wählen`, matchOnDescription: true, matchOnDetail: true });
+    const w = await vscode.window.showQuickPick(eintraege, { title: `${tool} in ${this.ziel(stufe)}: Version wählen`, matchOnDescription: true, matchOnDetail: true });
     if (!w) return;
     const herkunft = w.art === 'bauen' ? `Commit ${w.commit}` : `${w.quelle.startsWith('archiv/') ? 'Archiv' : 'laufendem Paket'} in ${s.STUFEN_NAME[w.stufe]}`;
-    if (!(await this.rueckfrage(`${addon} in ${this.ziel(stufe)} durch den Stand aus ${herkunft} ersetzen?`, 'Ersetzen', stufe === 'produktion'))) return;
-    await this.tun(`${addon} in ${this.ziel(stufe)} ← ${herkunft}`, async (melde) => {
+    if (!(await this.rueckfrage(`${tool} in ${this.ziel(stufe)} durch den Stand aus ${herkunft} ersetzen?`, 'Ersetzen', stufe === 'produktion'))) return;
+    await this.tun(`${tool} in ${this.ziel(stufe)} ← ${herkunft}`, async (melde) => {
       const war = w.art === 'bauen' ? await u.bauen(p, w.commit, { melde, umgebung: this.bauUmgebung() }) : await u.holen(this.server(w.stufe), w.quelle, { melde });
       await u.installieren(this.server(stufe), war, { anlass: w.art === 'bauen' ? `version-${w.commit}` : `version-aus-${w.stufe}`, melde });
-      return `${addon} in ${this.ziel(stufe)} läuft jetzt mit dem Stand aus ${herkunft}.`;
+      return `${tool} in ${this.ziel(stufe)} läuft jetzt mit dem Stand aus ${herkunft}.`;
     });
   }
 
-  /** Basiskit (Addon-Server und Zentrale) einrichten oder aktualisieren – derselbe Weg wie in der Seitenleiste. */
+  /** Basiskit (Tool-Server und Toolbox) einrichten oder aktualisieren – derselbe Weg wie in der Seitenleiste. */
   async basiskit(ziel) {
     const paket = s.paket(this.k.extensionPath, this.h.basiskitWurzel());
     if (!paket) throw new Error('Kein Basiskit-Paket in der Erweiterung gefunden.');
-    if (!(await this.rueckfrage(`Basiskit ${paket.version} in ${this.ziel(ziel.stufe)} einrichten? Der Addon-Server startet dabei neu (rund eine Minute).`, 'Einrichten', ziel.stufe === 'produktion'))) return;
+    if (!(await this.rueckfrage(`Basiskit ${paket.version} in ${this.ziel(ziel.stufe)} einrichten? Der Tool-Server startet dabei neu (rund eine Minute).`, 'Einrichten', ziel.stufe === 'produktion'))) return;
     const um = this.umgebung();
     await this.tun(`Basiskit ${paket.version} → ${this.ziel(ziel.stufe)}`, async (melde) => {
       let schluessel = null;
       for (const srv of um.server) {
-        const r = await s.ausfuehren(srv, `cat '${srv.kieselstein.replace(/\/$/, '')}/addons/config/freigabe.schluessel' 2>/dev/null`).catch(() => null);
+        const r = await s.ausfuehren(srv, `cat '${srv.kieselstein.replace(/\/$/, '')}/tools/config/freigabe.schluessel' 2>/dev/null`).catch(() => null);
         if (r && r.code === 0 && r.aus.trim()) { schluessel = r.aus.trim(); break; }
       }
       await s.einrichten(ziel, um.server, { paketDatei: paket.datei, schluessel: schluessel || s.neuerSchluessel(), melde });
@@ -256,12 +256,12 @@ class UmgebungenPanel {
     return u.projekteFinden(this.projektOrdner());
   }
 
-  /** Das Projekt eines Addons öffnen (neues Fenster), sofern es auf dieser Maschine liegt. */
+  /** Das Projekt eines Tools öffnen (neues Fenster), sofern es auf dieser Maschine liegt. */
   async projektOeffnen(name) {
     const p = u.projekteFinden(this.projektOrdner()).find((x) => x.name === name);
     if (!p) {
       const w = await vscode.window.showInformationMessage(`Zu ${name} liegt kein Projekt in den bekannten Ordnern.`, 'Ordner eintragen');
-      if (w) await vscode.commands.executeCommand('workbench.action.openSettings', 'kieselsteinAddon.projektOrdner');
+      if (w) await vscode.commands.executeCommand('workbench.action.openSettings', 'kieselsteinTool.projektOrdner');
       return;
     }
     const offen = (vscode.workspace.workspaceFolders || []).some((f) => f.uri.fsPath === p.ordner);
@@ -289,10 +289,10 @@ class UmgebungenPanel {
     for (const st of stufen) {
       const ssh = await vscode.window.showInputBox({ title: `${kunde} · ${st.label}`, prompt: 'SSH-Zugang (benutzer@rechner), leer = diese Maschine', placeHolder: 'root@192.168.8.19' });
       if (ssh === undefined) return;
-      const kieselstein = await vscode.window.showInputBox({ title: `${kunde} · ${st.label}`, prompt: 'Kieselstein-Ordner auf dem Server (mit dist/ und addons/)', value: '/opt/kieselstein' });
+      const kieselstein = await vscode.window.showInputBox({ title: `${kunde} · ${st.label}`, prompt: 'Kieselstein-Ordner auf dem Server (mit dist/ und tools/)', value: '/opt/kieselstein' });
       if (!kieselstein) return;
       const rechner = ssh.includes('@') ? ssh.split('@').pop() : (ssh || 'localhost');
-      const adresse = await vscode.window.showInputBox({ title: `${kunde} · ${st.label}`, prompt: 'Adresse der Zentrale im Browser', value: `http://${rechner}:8380` });
+      const adresse = await vscode.window.showInputBox({ title: `${kunde} · ${st.label}`, prompt: 'Adresse der Toolbox im Browser', value: `http://${rechner}:8380` });
       if (!adresse) return;
       server.push({ stufe: st.stufe, ssh: ssh.trim(), kieselstein: kieselstein.trim(), adresse: adresse.trim() });
     }
@@ -300,7 +300,7 @@ class UmgebungenPanel {
     await this.h.konfig().update('umgebungen', [...alt, { kunde, server }], vscode.ConfigurationTarget.Global);
     this.aktiv = kunde;
     if (this.h.aktivSetzen) await this.h.aktivSetzen(kunde);
-    this.melde('ok', `Umgebung ${kunde} eingetragen (${server.map((x) => s.STUFEN_NAME[x.stufe]).join(', ')}). Bearbeiten: Einstellungen → kieselsteinAddon.umgebungen.`);
+    this.melde('ok', `Umgebung ${kunde} eingetragen (${server.map((x) => s.STUFEN_NAME[x.stufe]).join(', ')}). Bearbeiten: Einstellungen → kieselsteinTool.umgebungen.`);
     await this.pruefen();
   }
 }

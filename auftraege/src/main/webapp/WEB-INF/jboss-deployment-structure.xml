@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Die Kieselstein-Schnittstellen kommen als Modul vom Addon-Server,
+<!-- Die Kieselstein-Schnittstellen kommen als Modul vom Tool-Server,
      der Weg zu Kieselstein über den WildFly-Naming- und EJB-Client. -->
 <jboss-deployment-structure>
     <deployment>

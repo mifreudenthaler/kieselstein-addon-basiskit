@@ -1,0 +1,19 @@
+// Die Toolbox: Startseite des Tool-Servers.
+apply plugin: 'war'
+version = rootProject.basiskitVersion
+
+dependencies {
+    implementation project(':basis')
+    implementation 'org.primefaces:primefaces:15.0.6'
+    compileOnly 'javax:javaee-api:8.0.1'
+    compileOnly rootProject.kieselsteinApi
+}
+
+war {
+    archiveFileName = 'toolbox.war'
+}
+
+processResources {
+    inputs.property('version', project.version)
+    filesMatching('tool.properties') { expand(version: project.version) }
+}

@@ -1,13 +1,13 @@
 {
-  "name": "kieselstein-addon",
-  "displayName": "Kieselstein-Addon-Entwicklung",
-  "description": "Basiskit auf Test und Produktion einrichten, Kieselstein-Addons anlegen, bauen und in den Test laden.",
+  "name": "kieselstein-tool",
+  "displayName": "Kieselstein-Tool-Entwicklung",
+  "description": "Basiskit auf Test und Produktion einrichten, Kieselstein-Tools anlegen, bauen und in den Test laden.",
   "version": "0.2.9",
   "publisher": "freudenthaler",
   "license": "SEE LICENSE IN README.md",
   "repository": {
     "type": "git",
-    "url": "https://github.com/mifreudenthaler/kieselstein-addon-basiskit.git"
+    "url": "https://github.com/mifreudenthaler/kieselstein-tool-basiskit.git"
   },
   "engines": {
     "vscode": "^1.85.0"
@@ -27,7 +27,7 @@
       "activitybar": [
         {
           "id": "kieselstein",
-          "title": "Kieselstein-Addons",
+          "title": "Kieselstein-Tools",
           "icon": "media/kieselstein.svg"
         }
       ]
@@ -35,252 +35,252 @@
     "views": {
       "kieselstein": [
         {
-          "id": "kieselsteinAddon.server",
-          "name": "Addons"
+          "id": "kieselsteinTool.server",
+          "name": "Tools"
         }
       ]
     },
     "viewsWelcome": [
       {
-        "view": "kieselsteinAddon.server",
-        "contents": "Noch keine Umgebung eingetragen. Eine Umgebung ist ein Kunde mit seinen Servern (Test, Produktion).\n[Addon-Umgebungen öffnen](command:kieselsteinAddon.umgebungen)\nDanach ein Addon-Projekt anlegen:\n[Neues Addon anlegen](command:kieselsteinAddon.anlegen)"
+        "view": "kieselsteinTool.server",
+        "contents": "Noch keine Umgebung eingetragen. Eine Umgebung ist ein Kunde mit seinen Servern (Test, Produktion).\n[Tool-Umgebungen öffnen](command:kieselsteinTool.umgebungen)\nDanach ein Tool-Projekt anlegen:\n[Neues Tool anlegen](command:kieselsteinTool.anlegen)"
       }
     ],
     "commands": [
       {
-        "command": "kieselsteinAddon.serverEintragen",
+        "command": "kieselsteinTool.serverEintragen",
         "title": "Server eintragen …",
         "category": "Kieselstein",
         "icon": "$(add)"
       },
       {
-        "command": "kieselsteinAddon.serverEntfernen",
+        "command": "kieselsteinTool.serverEntfernen",
         "title": "Aus der Liste nehmen",
         "category": "Kieselstein"
       },
       {
-        "command": "kieselsteinAddon.serverBearbeiten",
+        "command": "kieselsteinTool.serverBearbeiten",
         "title": "Bearbeiten …",
         "category": "Kieselstein",
         "icon": "$(edit)"
       },
       {
-        "command": "kieselsteinAddon.basiskitEinrichten",
+        "command": "kieselsteinTool.basiskitEinrichten",
         "title": "Basiskit einrichten / aktualisieren",
         "category": "Kieselstein",
         "icon": "$(cloud-download)"
       },
       {
-        "command": "kieselsteinAddon.serverStarten",
-        "title": "Addon-Server starten",
+        "command": "kieselsteinTool.serverStarten",
+        "title": "Tool-Server starten",
         "category": "Kieselstein",
         "icon": "$(debug-start)"
       },
       {
-        "command": "kieselsteinAddon.serverAnhalten",
-        "title": "Addon-Server anhalten",
+        "command": "kieselsteinTool.serverAnhalten",
+        "title": "Tool-Server anhalten",
         "category": "Kieselstein",
         "icon": "$(debug-stop)"
       },
       {
-        "command": "kieselsteinAddon.zentraleOeffnen",
-        "title": "Zentrale öffnen",
+        "command": "kieselsteinTool.toolboxOeffnen",
+        "title": "Toolbox öffnen",
         "category": "Kieselstein",
         "icon": "$(globe)"
       },
       {
-        "command": "kieselsteinAddon.verwaltungOeffnen",
+        "command": "kieselsteinTool.verwaltungOeffnen",
         "title": "Verwaltung öffnen (Ausrollen)",
         "category": "Kieselstein"
       },
       {
-        "command": "kieselsteinAddon.ansichtNeuLaden",
+        "command": "kieselsteinTool.ansichtNeuLaden",
         "title": "Neu laden",
         "category": "Kieselstein",
         "icon": "$(refresh)"
       },
       {
-        "command": "kieselsteinAddon.anlegen",
-        "title": "Neues Addon anlegen",
+        "command": "kieselsteinTool.anlegen",
+        "title": "Neues Tool anlegen",
         "category": "Kieselstein",
         "icon": "$(new-file)"
       },
       {
-        "command": "kieselsteinAddon.inDenTest",
-        "title": "Addon bauen und laden (erste Stufe)",
+        "command": "kieselsteinTool.inDenTest",
+        "title": "Tool bauen und laden (erste Stufe)",
         "category": "Kieselstein",
         "icon": "$(cloud-upload)"
       },
       {
-        "command": "kieselsteinAddon.liveStarten",
+        "command": "kieselsteinTool.liveStarten",
         "title": "Live-Modus starten",
         "category": "Kieselstein",
         "icon": "$(flame)"
       },
       {
-        "command": "kieselsteinAddon.liveBeenden",
+        "command": "kieselsteinTool.liveBeenden",
         "title": "Live-Modus beenden",
         "category": "Kieselstein"
       },
       {
-        "command": "kieselsteinAddon.bibliothekenHolen",
+        "command": "kieselsteinTool.bibliothekenHolen",
         "title": "Kieselstein-Bibliotheken ins Projekt holen",
         "category": "Kieselstein"
       },
       {
-        "command": "kieselsteinAddon.basisAktualisieren",
-        "title": "Basisschicht im Addon aktualisieren",
+        "command": "kieselsteinTool.basisAktualisieren",
+        "title": "Basisschicht im Tool aktualisieren",
         "category": "Kieselstein"
       },
       {
-        "command": "kieselsteinAddon.testen",
-        "title": "Tests des Addons ausführen",
+        "command": "kieselsteinTool.testen",
+        "title": "Tests des Tools ausführen",
         "category": "Kieselstein"
       },
       {
-        "command": "kieselsteinAddon.oeffnen",
-        "title": "Addon im Browser öffnen",
+        "command": "kieselsteinTool.oeffnen",
+        "title": "Tool im Browser öffnen",
         "category": "Kieselstein"
       },
       {
-        "command": "kieselsteinAddon.fassade",
+        "command": "kieselsteinTool.fassade",
         "title": "Fassade nachschlagen",
         "category": "Kieselstein"
       },
       {
-        "command": "kieselsteinAddon.updatePruefen",
+        "command": "kieselsteinTool.updatePruefen",
         "title": "Nach einer neueren Fassung suchen",
         "category": "Kieselstein"
       },
       {
-        "command": "kieselsteinAddon.umgebungen",
-        "title": "Addon-Umgebungen",
+        "command": "kieselsteinTool.umgebungen",
+        "title": "Tool-Umgebungen",
         "category": "Kieselstein",
         "icon": "$(server-environment)"
       },
       {
-        "command": "kieselsteinAddon.umgebungWaehlen",
+        "command": "kieselsteinTool.umgebungWaehlen",
         "title": "Umgebung wählen …",
         "category": "Kieselstein",
         "icon": "$(arrow-swap)"
       },
       {
-        "command": "kieselsteinAddon.projektOeffnen",
+        "command": "kieselsteinTool.projektOeffnen",
         "title": "Projekt öffnen",
         "category": "Kieselstein",
         "icon": "$(code)"
       },
       {
-        "command": "kieselsteinAddon.addonDetail",
-        "title": "Addon-Details",
+        "command": "kieselsteinTool.toolDetail",
+        "title": "Tool-Details",
         "category": "Kieselstein"
       }
     ],
     "menus": {
       "view/title": [
         {
-          "command": "kieselsteinAddon.umgebungen",
-          "when": "view == kieselsteinAddon.server",
+          "command": "kieselsteinTool.umgebungen",
+          "when": "view == kieselsteinTool.server",
           "group": "navigation@0"
         },
         {
-          "command": "kieselsteinAddon.anlegen",
-          "when": "view == kieselsteinAddon.server",
+          "command": "kieselsteinTool.anlegen",
+          "when": "view == kieselsteinTool.server",
           "group": "navigation@2"
         },
         {
-          "command": "kieselsteinAddon.liveStarten",
-          "when": "view == kieselsteinAddon.server",
+          "command": "kieselsteinTool.liveStarten",
+          "when": "view == kieselsteinTool.server",
           "group": "navigation@2"
         },
         {
-          "command": "kieselsteinAddon.ansichtNeuLaden",
-          "when": "view == kieselsteinAddon.server",
+          "command": "kieselsteinTool.ansichtNeuLaden",
+          "when": "view == kieselsteinTool.server",
           "group": "navigation@3"
         }
       ],
       "view/item/context": [
         {
-          "command": "kieselsteinAddon.basiskitEinrichten",
-          "when": "view == kieselsteinAddon.server && viewItem =~ /server-(installieren|aktualisieren)/",
+          "command": "kieselsteinTool.basiskitEinrichten",
+          "when": "view == kieselsteinTool.server && viewItem =~ /server-(installieren|aktualisieren)/",
           "group": "inline@1"
         },
         {
-          "command": "kieselsteinAddon.zentraleOeffnen",
-          "when": "view == kieselsteinAddon.server && viewItem =~ /-laeuft$/",
+          "command": "kieselsteinTool.toolboxOeffnen",
+          "when": "view == kieselsteinTool.server && viewItem =~ /-laeuft$/",
           "group": "inline@2"
         },
         {
-          "command": "kieselsteinAddon.basiskitEinrichten",
-          "when": "view == kieselsteinAddon.server && viewItem =~ /^server-/",
+          "command": "kieselsteinTool.basiskitEinrichten",
+          "when": "view == kieselsteinTool.server && viewItem =~ /^server-/",
           "group": "1_basiskit@1"
         },
         {
-          "command": "kieselsteinAddon.serverStarten",
-          "when": "view == kieselsteinAddon.server && viewItem =~ /-steht$/",
+          "command": "kieselsteinTool.serverStarten",
+          "when": "view == kieselsteinTool.server && viewItem =~ /-steht$/",
           "group": "1_basiskit@2"
         },
         {
-          "command": "kieselsteinAddon.serverAnhalten",
-          "when": "view == kieselsteinAddon.server && viewItem =~ /-laeuft$/",
+          "command": "kieselsteinTool.serverAnhalten",
+          "when": "view == kieselsteinTool.server && viewItem =~ /-laeuft$/",
           "group": "1_basiskit@3"
         },
         {
-          "command": "kieselsteinAddon.zentraleOeffnen",
-          "when": "view == kieselsteinAddon.server && viewItem =~ /-laeuft$/",
+          "command": "kieselsteinTool.toolboxOeffnen",
+          "when": "view == kieselsteinTool.server && viewItem =~ /-laeuft$/",
           "group": "2_oeffnen@1"
         },
         {
-          "command": "kieselsteinAddon.verwaltungOeffnen",
-          "when": "view == kieselsteinAddon.server && viewItem =~ /-laeuft$/",
+          "command": "kieselsteinTool.verwaltungOeffnen",
+          "when": "view == kieselsteinTool.server && viewItem =~ /-laeuft$/",
           "group": "2_oeffnen@2"
         },
         {
-          "command": "kieselsteinAddon.serverBearbeiten",
-          "when": "view == kieselsteinAddon.server && viewItem =~ /^server-/",
+          "command": "kieselsteinTool.serverBearbeiten",
+          "when": "view == kieselsteinTool.server && viewItem =~ /^server-/",
           "group": "9_liste@1"
         },
         {
-          "command": "kieselsteinAddon.serverEntfernen",
-          "when": "view == kieselsteinAddon.server && viewItem =~ /^server-/",
+          "command": "kieselsteinTool.serverEntfernen",
+          "when": "view == kieselsteinTool.server && viewItem =~ /^server-/",
           "group": "9_liste@2"
         },
         {
-          "command": "kieselsteinAddon.projektOeffnen",
-          "when": "view == kieselsteinAddon.server && viewItem == addon-projekt",
+          "command": "kieselsteinTool.projektOeffnen",
+          "when": "view == kieselsteinTool.server && viewItem == tool-projekt",
           "group": "inline@1"
         }
       ],
       "editor/title": [
         {
-          "command": "kieselsteinAddon.liveStarten",
+          "command": "kieselsteinTool.liveStarten",
           "group": "navigation@1",
           "when": "resourceExtname == .xhtml || resourceExtname == .java"
         },
         {
-          "command": "kieselsteinAddon.inDenTest",
+          "command": "kieselsteinTool.inDenTest",
           "group": "navigation@2",
           "when": "resourceExtname == .xhtml || resourceExtname == .java"
         }
       ],
       "commandPalette": [
         {
-          "command": "kieselsteinAddon.projektOeffnen",
+          "command": "kieselsteinTool.projektOeffnen",
           "when": "false"
         },
         {
-          "command": "kieselsteinAddon.addonDetail",
+          "command": "kieselsteinTool.toolDetail",
           "when": "false"
         }
       ]
     },
     "configuration": {
-      "title": "Kieselstein-Addon",
+      "title": "Kieselstein-Tool",
       "properties": {
-        "kieselsteinAddon.umgebungen": {
+        "kieselsteinTool.umgebungen": {
           "type": "array",
           "default": [],
-          "description": "Umgebungen je Kunde für die Übersicht „Addon-Umgebungen\": [{ kunde, server: [{ stufe (entwicklung|test|produktion), ssh, kieselstein, adresse }] }]. Die Erweiterung zeigt dort nur an und bringt Pakete hin.",
+          "description": "Umgebungen je Kunde für die Übersicht „Tool-Umgebungen\": [{ kunde, server: [{ stufe (entwicklung|test|produktion), ssh, kieselstein, adresse }] }]. Die Erweiterung zeigt dort nur an und bringt Pakete hin.",
           "items": {
             "type": "object",
             "properties": {
@@ -297,15 +297,15 @@
             ]
           }
         },
-        "kieselsteinAddon.projektOrdner": {
+        "kieselsteinTool.projektOrdner": {
           "type": "array",
           "default": [],
           "items": {
             "type": "string"
           },
-          "description": "Ordner mit Addon-Projekten für die Spalte „Lokal\" (sie und eine Ebene darunter). Dazu kommen immer die geöffneten Ordner und ihre übergeordneten."
+          "description": "Ordner mit Tool-Projekten für die Spalte „Lokal\" (sie und eine Ebene darunter). Dazu kommen immer die geöffneten Ordner und ihre übergeordneten."
         },
-        "kieselsteinAddon.server": {
+        "kieselsteinTool.server": {
           "type": "array",
           "default": [],
           "markdownDescription": "Die Server der Kette – gepflegt über das Formular (Kieselstein-Seitenleiste → **Server eintragen**, Rechtsklick → **Bearbeiten**).",
@@ -338,12 +338,12 @@
             }
           }
         },
-        "kieselsteinAddon.clientLib": {
+        "kieselsteinTool.clientLib": {
           "type": "string",
           "default": "",
-          "markdownDescription": "Nur nötig, um von `.kieselstein-client/lib` im Addon-Projekt abzuweichen: `lib/` des Kieselstein-Clients der Zielversion."
+          "markdownDescription": "Nur nötig, um von `.kieselstein-client/lib` im Tool-Projekt abzuweichen: `lib/` des Kieselstein-Clients der Zielversion."
         },
-        "kieselsteinAddon.jdk": {
+        "kieselsteinTool.jdk": {
           "type": "string",
           "default": "",
           "description": "JDK 21 zum Bauen (leer: das von Kieselstein unter ~/.kieselstein/jdk)."

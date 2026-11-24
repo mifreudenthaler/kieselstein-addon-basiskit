@@ -1,13 +1,13 @@
 'use strict';
 /*
  * Umgebungen: je Kunde seine Kette aus Test und Produktion (auf Wunsch Entwicklung),
- * dazu die Addon-Projekte auf dieser Maschine („Lokal").
+ * dazu die Tool-Projekte auf dieser Maschine („Lokal").
  *
  * Grundsatz: Die Erweiterung schaut nur hin und bringt Pakete. Sie stellt an
  * einer Umgebung nichts um – keine Datenbank, keine Kieselstein-Version, kein
  * Mitglied. Was angezeigt wird, kommt bei jedem Laden frisch vom Server.
  *
- * Ein Paket erkennt man an der Kennung, die der Bau in addon.properties schreibt
+ * Ein Paket erkennt man an der Kennung, die der Bau in tool.properties schreibt
  * (version, commit). Fehlt sie (ältere Pakete), zählt nur die Prüfsumme der Datei.
  */
 const fs = require('node:fs');
@@ -24,17 +24,19 @@ const NAME = s.STUFEN_NAME;
 /** Ein Befehl für den ganzen Zustand eines Servers, in Zeilen „art=feld|feld|…". */
 function zustandsBefehl(server) {
   const ks = server.kieselstein.replace(/\/$/, '');
-  const a = `${ks}/addons`;
+  const a = `${ks}/tools`;
   return `A=${s.q(a)}
+if [ ! -d "$A" ] && [ -d ${s.q(ks + '/addons')} ]; then A=${s.q(ks + '/addons')}; echo alt=ja; fi
 if [ ! -d "$A" ]; then echo "basiskit="; exit 0; fi
 echo "basiskit=$(cat "$A/config/basiskit-version" 2>/dev/null)"
-echo "stufe=$(sed -n 's/^STUFE=//p' "$A/config/addon-server.conf" 2>/dev/null | tail -1)"
+echo "stufe=$(sed -n 's/^STUFE=//p' "$A/config/tool-server.conf" 2>/dev/null | tail -1)"
 echo "kieselstein=$(cat ${s.q(ks + '/dist/VERSION.txt')} 2>/dev/null | head -1)"
-if pgrep -f -- "-Dkieselstein.addons.dir=$A " >/dev/null 2>&1; then echo laeuft=ja; else echo laeuft=nein; fi
+if pgrep -f -- "-Dkieselstein.tools.dir=$A " >/dev/null 2>&1; then echo laeuft=ja; else echo laeuft=nein; fi
 props() {
-  if command -v unzip >/dev/null 2>&1; then unzip -p "$1" WEB-INF/classes/addon.properties 2>/dev/null
+  if command -v unzip >/dev/null 2>&1; then unzip -p "$1" WEB-INF/classes/tool.properties 2>/dev/null || unzip -p "$1" WEB-INF/classes/addon.properties 2>/dev/null
   elif command -v python3 >/dev/null 2>&1; then python3 -c 'import sys,zipfile
-try: sys.stdout.write(zipfile.ZipFile(sys.argv[1]).read("WEB-INF/classes/addon.properties").decode("utf-8","replace"))
+z=zipfile.ZipFile(sys.argv[1]); n=[x for x in ("WEB-INF/classes/tool.properties","WEB-INF/classes/addon.properties") if x in z.namelist()]
+try: sys.stdout.write(z.read(n[0]).decode("utf-8","replace"))
 except Exception: pass' "$1"
   fi
 }
@@ -44,11 +46,11 @@ for w in "$A"/deployments/*.war; do
   [ -e "$w.deployed" ] && z=laeuft
   [ -e "$w.failed" ] && z=fehler
   { [ -e "$w.skipdeploy" ] || [ -e "$w.undeployed" ]; } && z=abgeschaltet
-  if [ -d "$w" ]; then echo "addon=$n|live|||||"; continue; fi
+  if [ -d "$w" ]; then echo "tool=$n|live|||||"; continue; fi
   p=$(props "$w")
   v=$(printf '%s\\n' "$p" | sed -n 's/^version=//p' | tr -d '\\r' | head -1)
   c=$(printf '%s\\n' "$p" | sed -n 's/^commit=//p' | tr -d '\\r' | head -1)
-  echo "addon=$n|$z|$(sha256sum "$w" | cut -c1-12)|$v|$c|$(date -r "$w" +%s)"
+  echo "tool=$n|$z|$(sha256sum "$w" | cut -c1-12)|$v|$c|$(date -r "$w" +%s)"
 done
 for w in "$A"/archiv/*; do
   [ -f "$w" ] || continue
@@ -63,15 +65,16 @@ echo ende=ja`;
 
 /** Zeilen aus {@link zustandsBefehl} lesen. Reine Funktion – hat Tests. */
 function zustandLesen(text) {
-  const z = { basiskit: null, stufe: null, kieselstein: null, laeuft: false, addons: {}, archiv: [], vollstaendig: false };
+  const z = { basiskit: null, stufe: null, kieselstein: null, laeuft: false, tools: {}, archiv: [], vollstaendig: false };
   for (const zeile of String(text).split('\n')) {
     const i = zeile.indexOf('=');
     if (i < 0) continue;
     const k = zeile.slice(0, i).trim();
     const v = zeile.slice(i + 1).trim();
-    if (k === 'addon') {
-      const [name, zustand, sha, version, commit, zeit] = v.split('|');
-      z.addons[name] = { name, zustand, sha: sha || '', version: version || '', commit: commit || '', zeit: zeit ? Number(zeit) * 1000 : null };
+    if (k === 'tool') {
+      const [roh, zustand, sha, version, commit, zeit] = v.split('|');
+      const name = roh === 'zentrale' ? 'toolbox' : roh; // vor Basiskit 0.3 hieß die Toolbox zentrale
+      z.tools[name] = { name, zustand, sha: sha || '', version: version || '', commit: commit || '', zeit: zeit ? Number(zeit) * 1000 : null };
     } else if (k === 'archiv') {
       const [datei, zeit, version, commit, sha] = v.split('|');
       const name = datei.replace(/\.war.*$/, '');
@@ -81,6 +84,7 @@ function zustandLesen(text) {
     else if (k === 'kieselstein') z.kieselstein = v || null;
     else if (k === 'laeuft') z.laeuft = v === 'ja';
     else if (k === 'ende') z.vollstaendig = true;
+    else if (k === 'alt') z.alt = v === 'ja';
   }
   z.archiv.sort((a, b) => b.zeit - a.zeit);
   return z;
@@ -93,11 +97,11 @@ async function zustand(server) {
   try {
     r = await s.ausfuehren(server, zustandsBefehl(server));
   } catch (e) {
-    return { erreichbar: false, fehler: e.message, addons: {}, archiv: [], geprueft: Date.now() };
+    return { erreichbar: false, fehler: e.message, tools: {}, archiv: [], geprueft: Date.now() };
   }
   const z = zustandLesen(r.aus);
   if (r.code !== 0 || !z.vollstaendig) {
-    return { erreichbar: false, fehler: r.aus.trim().split('\n').pop() || `Befehl endete mit ${r.code}`, addons: {}, archiv: [], geprueft: Date.now() };
+    return { erreichbar: false, fehler: r.aus.trim().split('\n').pop() || `Befehl endete mit ${r.code}`, tools: {}, archiv: [], geprueft: Date.now() };
   }
   return { ...z, erreichbar: true, installiert: Boolean(z.basiskit), dauer: Date.now() - beginn, geprueft: Date.now() };
 }
@@ -112,9 +116,9 @@ function git(ordner, ...args) {
   }
 }
 
-/** Ein Addon-Projekt: Ordner mit src/main/resources/addon.properties und build.gradle. */
+/** Ein Tool-Projekt: Ordner mit src/main/resources/tool.properties und build.gradle. */
 function istProjekt(ordner) {
-  return fs.existsSync(path.join(ordner, 'src/main/resources/addon.properties')) && fs.existsSync(path.join(ordner, 'build.gradle'));
+  return fs.existsSync(path.join(ordner, 'src/main/resources/tool.properties')) && fs.existsSync(path.join(ordner, 'build.gradle'));
 }
 
 /** Die Projekte in den genannten Ordnern und eine Ebene darunter. */
@@ -139,8 +143,8 @@ function projekteFinden(ordnerListe) {
 function projekt(ordner) {
   const gradle = fs.readFileSync(path.join(ordner, 'build.gradle'), 'utf8');
   const datei = (gradle.match(/archiveFileName\s*=\s*['"]([^'"]+\.war)['"]/) || [])[1];
-  // die Vorlage für neue Addons ist kein Addon; die Zentrale kommt mit dem Basiskit, nicht als Projekt
-  if (!datei || datei.includes('__') || datei === 'zentrale.war') return null;
+  // die Vorlage für neue Tools ist kein Tool; die Toolbox kommt mit dem Basiskit, nicht als Projekt
+  if (!datei || datei.includes('__') || datei === 'toolbox.war') return null;
   const version = (gradle.match(/^version\s*=\s*['"]([^'"]+)['"]/m) || [])[1] || '';
   const commit = git(ordner, 'rev-parse', '--short=7', 'HEAD') || ''; // ohne Git oder ohne Commit: leer
   const mitGit = git(ordner, 'rev-parse', '--git-dir') !== null;
@@ -228,7 +232,7 @@ async function bauen(p, commit, { melde = () => {}, umgebung = {} } = {}) {
 
 /** Ein Paket vom Server holen: aus deployments/ (laufend) oder aus archiv/<datei>. */
 async function holen(server, quelle, { melde = () => {} } = {}) {
-  const a = `${server.kieselstein.replace(/\/$/, '')}/addons`;
+  const a = `${server.kieselstein.replace(/\/$/, '')}/tools`;
   const entfernt = `${a}/${quelle}`;
   const ziel = fs.mkdtempSync(path.join(os.tmpdir(), 'ks-geholt-'));
   const name = path.basename(quelle).replace(/(\.war).*$/, '$1');
@@ -254,16 +258,17 @@ async function holen(server, quelle, { melde = () => {} } = {}) {
  * es gestartet oder abgelehnt hat. Im Live-Modus (Ordner statt Datei) wird nichts getauscht.
  */
 async function installieren(server, war, { anlass = 'tausch', sekunden = 180, melde = () => {} } = {}) {
-  const a = `${server.kieselstein.replace(/\/$/, '')}/addons`;
+  const a = `${server.kieselstein.replace(/\/$/, '')}/tools`;
   const d = `${a}/deployments`;
   const name = path.basename(war);
   const st = await zustand(server);
   if (!st.erreichbar) throw new Error(`${NAME[server.stufe]} ist nicht erreichbar: ${st.fehler}`);
   if (!st.installiert) throw new Error(`Auf ${NAME[server.stufe]} ist das Basiskit nicht eingerichtet.`);
+  if (st.alt) throw new Error(`${NAME[server.stufe]} ist noch nicht auf Basiskit 0.3 umgezogen (Ordner addons statt tools) – erst umziehen.`);
   if (st.stufe && st.stufe !== server.stufe) {
-    throw new Error(`Der Addon-Server unter ${server.kieselstein} meldet die Stufe „${st.stufe}", eingetragen ist „${server.stufe}" – bitte die Umgebung prüfen.`);
+    throw new Error(`Der Tool-Server unter ${server.kieselstein} meldet die Stufe „${st.stufe}", eingetragen ist „${server.stufe}" – bitte die Umgebung prüfen.`);
   }
-  if (st.addons[name.replace(/\.war$/, '')]?.zustand === 'live') throw new Error(`${name} läuft dort im Live-Modus – erst beenden.`);
+  if (st.tools[name.replace(/\.war$/, '')]?.zustand === 'live') throw new Error(`${name} läuft dort im Live-Modus – erst beenden.`);
   const marke = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '').replace(/^(\d{8})(\d{4})$/, '$1-$2');
   const sauber = String(anlass).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'tausch';
   melde(`${NAME[server.stufe]}: altes ${name} ins Archiv …`);
