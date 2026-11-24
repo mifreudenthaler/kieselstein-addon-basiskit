@@ -36,7 +36,7 @@
       "kieselstein": [
         {
           "id": "kieselsteinAddon.server",
-          "name": "Server"
+          "name": "Addons"
         }
       ]
     },
@@ -169,6 +169,11 @@
         "title": "Projekt öffnen",
         "category": "Kieselstein",
         "icon": "$(code)"
+      },
+      {
+        "command": "kieselsteinAddon.addonDetail",
+        "title": "Addon-Details",
+        "category": "Kieselstein"
       }
     ],
     "menus": {
@@ -242,7 +247,7 @@
         },
         {
           "command": "kieselsteinAddon.projektOeffnen",
-          "when": "view == kieselsteinAddon.server && viewItem == addon",
+          "when": "view == kieselsteinAddon.server && viewItem == addon-projekt",
           "group": "inline@1"
         }
       ],
@@ -261,6 +266,10 @@
       "commandPalette": [
         {
           "command": "kieselsteinAddon.projektOeffnen",
+          "when": "false"
+        },
+        {
+          "command": "kieselsteinAddon.addonDetail",
           "when": "false"
         }
       ]

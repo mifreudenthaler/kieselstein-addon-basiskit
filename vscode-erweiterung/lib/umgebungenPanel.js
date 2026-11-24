@@ -51,7 +51,7 @@ class UmgebungenPanel {
     }
     const liste = this.umgebungen();
     const gewaehlt = this.h.aktiv ? this.h.aktiv() : null;
-    if (gewaehlt && liste.some((x) => x.kunde === gewaehlt)) this.aktiv = gewaehlt;
+    if (!this.aktiv && gewaehlt && liste.some((x) => x.kunde === gewaehlt)) this.aktiv = gewaehlt;
     if (!this.aktiv || !liste.some((x) => x.kunde === this.aktiv)) this.aktiv = liste[0]?.kunde || null;
     this.zeichnen();
     if (this.aktiv) this.pruefen().catch((e) => this.fehler(e));

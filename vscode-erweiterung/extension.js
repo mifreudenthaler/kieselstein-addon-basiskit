@@ -19,6 +19,8 @@ const s = require('./lib/server');
 const f = require('./lib/formular');
 const { Live } = require('./lib/live');
 const { UmgebungenPanel } = require('./lib/umgebungenPanel');
+const { AddonListe } = require('./lib/addonListe');
+const { AddonDetail } = require('./lib/addonDetail');
 
 let ausgabe;
 let leiste;
@@ -759,7 +761,7 @@ async function umgebungWaehlen(name) {
     name = w.name;
   }
   await kontext.globalState.update('kieselsteinAddon.aktiveUmgebung', name || undefined);
-  if (baum) baum.description = name || '';
+  if (baum) baum.title = `Addons${name ? ' · ' + name : ''}`;
   ansicht.neuLaden();
   await aktualisieren();
 }
@@ -794,12 +796,31 @@ function activate(k) {
   liveLeiste = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 49);
   liveLeiste.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');
   k.subscriptions.push(liveLeiste, { dispose: () => liveBeobachter?.dispose() });
-  baum = vscode.window.createTreeView('kieselsteinAddon.server', { treeDataProvider: ansicht });
-  baum.description = aktiveUmgebung()?.kunde || '';
+  // Seitenleiste: alle Addons, je Zeile wo sie in der aktiven Umgebung laufen; Klick öffnet die Detailseite
+  const liste = new AddonListe({
+    umgebung: () => {
+      const u = aktiveUmgebung();
+      return u ? { kunde: u.kunde, server: s.kette(serverListe()) } : (serverListe().length ? { kunde: 'Eigene Serverliste', server: s.kette(serverListe()) } : null);
+    },
+    projekte: () => (umgebungenRef ? umgebungenRef.projekteJetzt() : []),
+  });
+  const neuLadenAlt = ansicht.neuLaden.bind(ansicht);
+  ansicht.neuLaden = () => { neuLadenAlt(); liste.neuLaden(); };
+  baum = vscode.window.createTreeView('kieselsteinAddon.server', { treeDataProvider: liste });
+  baum.title = `Addons${aktiveUmgebung() ? ' · ' + aktiveUmgebung().kunde : ''}`;
   baum.onDidChangeVisibility((e) => { if (e.visible) ansicht.neuLaden(); });
   k.subscriptions.push(baum);
   aktualisieren().catch(() => {});
   const takt = setInterval(() => aktualisieren().catch(() => {}), 15000);
+  const detail = new AddonDetail(vscode, {
+    umgebungen: () => umgebungen.umgebungen(),
+    aktiv: () => aktiveUmgebung()?.kunde || null,
+    projekte: () => umgebungen.projekteJetzt(),
+    zentraleLokal: () => s.paket(k.extensionPath, (vscode.workspace.workspaceFolders || []).map((x) => x.uri.fsPath)
+      .find((o) => require('node:fs').existsSync(path.join(o, 'zentrale'))) || null),
+    projektOeffnen: (name) => umgebungen.projektOeffnen(name),
+    uebersicht: (kunde) => { umgebungen.aktiv = kunde; umgebungen.oeffnen(); },
+  });
   const umgebungen = umgebungenRef = new UmgebungenPanel(k, {
     ausgabe, konfig, serverListe: eigeneServer,
     aktiv: () => aktiveUmgebung()?.kunde || null,
@@ -831,6 +852,7 @@ function activate(k) {
     'kieselsteinAddon.basisAktualisieren': basisAktualisieren,
     'kieselsteinAddon.umgebungen': () => umgebungen.oeffnen(),
     'kieselsteinAddon.umgebungWaehlen': () => umgebungWaehlen(),
+    'kieselsteinAddon.addonDetail': (name) => detail.oeffnen(name),
     'kieselsteinAddon.projektOeffnen': (name) => umgebungen.projektOeffnen(typeof name === 'string' ? name : name?.addon?.name || name?.p?.name),
   };
   for (const [id, f] of Object.entries(befehle)) k.subscriptions.push(vscode.commands.registerCommand(id, f));
