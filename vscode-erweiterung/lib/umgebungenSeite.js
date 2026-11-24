@@ -39,7 +39,7 @@ function derselbe(a, b) {
 function modell(umgebung, zustaende, projekte, hilfe) {
   const stufen = ['lokal', ...umgebung.server.map((x) => x.stufe)];
   const spalten = stufen.map((st) => {
-    if (st === 'lokal') return { stufe: st, name: NAME.lokal, ort: 'Projekte auf dieser Maschine', erreichbar: true };
+    if (st === 'lokal') return { stufe: st, name: umgebung.server.some((x) => x.stufe === 'entwicklung') ? NAME.lokal : 'Entwicklung', ort: 'lokal, Projekte auf dieser Maschine', erreichbar: true };
     const srv = umgebung.server.find((x) => x.stufe === st);
     const z = zustaende.get(st) || { erreichbar: false, fehler: 'noch nicht geprüft' };
     return {
@@ -79,7 +79,9 @@ function modell(umgebung, zustaende, projekte, hilfe) {
       const a = z.addons[name];
       const archiv = (z.archiv || []).filter((x) => archivVon(x.datei, name));
       if (!a) return { stufe: st, da: false, text: 'nicht installiert', klasse: 'leer', archiv };
-      const zelle = { stufe: st, da: true, version: a.version, commit: a.commit, sha: a.sha, zeit: a.zeit, zustand: a.zustand, archiv };
+      const srv = umgebung.server.find((x) => x.stufe === st);
+      const url = srv.adresse ? `${String(srv.adresse).replace(/\/+$/, '')}/${name}/` : null;
+      const zelle = { stufe: st, da: true, version: a.version, commit: a.commit, sha: a.sha, zeit: a.zeit, zustand: a.zustand, archiv, url };
       if (a.zustand === 'fehler') return { ...zelle, klasse: 'weg', text: 'Fehler beim Start' };
       if (a.zustand === 'abgeschaltet') return { ...zelle, klasse: 'leer', text: 'abgeschaltet' };
       if (a.zustand === 'startet') return { ...zelle, klasse: 'knapp', text: 'startet …' };
@@ -179,7 +181,7 @@ function html(zustand, { nonce = '', csp = '' } = {}) {
       const kennung = c.commit ? `<span class="c">${esc(c.commit)}</span>` : c.sha ? `<span class="c" title="Prüfsumme – das Paket trägt keinen Commit">#${esc(c.sha.slice(0, 7))}</span>` : '';
       const wahl = c.stufe !== 'lokal' && m.spalten.find((x) => x.stufe === c.stufe)?.erreichbar && !z.zentrale;
       return `${zw}<td class="zelle${wahl ? ' wahl' : ''}" ${wahl ? `data-tun="version" data-addon="${esc(z.name)}" data-stufe="${c.stufe}" title="Version wählen …"` : ''}>
-        <div class="zeile1"><span class="p ${c.klasse}"></span>${c.version ? `<span class="v">${esc(c.version)}</span>` : ''}${kennung}</div>
+        <div class="zeile1"><span class="p ${c.klasse}"></span>${c.version ? `<span class="v">${esc(c.version)}</span>` : ''}${kennung}${c.url && c.zustand === 'laeuft' ? `<a class="link" href="#" data-tun="link" data-url="${esc(c.url)}" title="${esc(c.url)}">öffnen ↗</a>` : ''}</div>
         <div class="t">${esc(c.text)}${c.zeit ? ` · seit ${datum(c.zeit)}` : ''}</div>${c.hinweis ? `<div class="t hinweis">${esc(c.hinweis)}</div>` : ''}${c.archiv && c.archiv.length ? `<div class="t">${c.archiv.length} im Archiv</div>` : ''}</td>`;
     }).join('')}</tr>`;
     const hier = m.zeilen.filter((z) => z.hier);
@@ -216,6 +218,7 @@ td{padding:8px 10px;border-bottom:1px solid var(--vscode-panel-border);vertical-
 td.name{font-weight:600;width:170px}
 td.name a{color:var(--vscode-textLink-foreground);text-decoration:none}
 td.name a:hover{text-decoration:underline}
+a.link{margin-left:auto;font-size:.85em;white-space:nowrap;color:var(--vscode-textLink-foreground);text-decoration:none}
 td.name small{display:block;font-weight:400;color:var(--vscode-descriptionForeground)}
 tr.zentrale td{background:var(--vscode-editor-inactiveSelectionBackground)}
 td.zw{width:150px;text-align:center}
@@ -249,6 +252,7 @@ details.weitere summary{cursor:pointer;color:var(--vscode-descriptionForeground)
 const vs = typeof acquireVsCodeApi === 'function' ? acquireVsCodeApi() : { postMessage: (m) => console.log('nachricht', JSON.stringify(m)) };
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-tun]');
+  if (el && el.dataset.tun === 'link') e.stopPropagation();
   if (!el || el.disabled) return;
   vs.postMessage({ ...el.dataset });
 });

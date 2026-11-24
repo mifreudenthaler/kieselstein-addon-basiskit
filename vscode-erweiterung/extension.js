@@ -25,6 +25,12 @@ let leiste;
 let ansicht;
 let kontext;
 let baum;
+let umgebungenRef;
+
+/** Wo ein Addon auf einem Server im Browser liegt. */
+function addonAdresse(srv, name) {
+  return `${String(srv.adresse || '').replace(/\/+$/, '')}/${name}/`;
+}
 
 // --- Einstellungen -----------------------------------------------------------
 
@@ -130,7 +136,16 @@ class Serveransicht {
       if (u || (konfig().get('umgebungen') || []).length) return [{ art: 'umgebung', name: u ? u.kunde : null }];
       return liste.map((srv) => ({ art: 'server', srv }));
     }
-    if (knoten.art === 'umgebung') return s.kette(serverListe()).map((srv) => ({ art: 'server', srv }));
+    if (knoten.art === 'umgebung') {
+      // die lokalen Projekte sind die Entwicklungsstufe – außer die Umgebung hat einen eigenen Entwicklungsserver
+      const kette = s.kette(serverListe());
+      const lokal = kette.some((x) => x.stufe === 'entwicklung') ? [] : [{ art: 'lokal' }];
+      return [...lokal, ...kette.map((srv) => ({ art: 'server', srv }))];
+    }
+    if (knoten.art === 'lokal') {
+      const projekte = umgebungenRef ? umgebungenRef.projekteJetzt() : [];
+      return projekte.map((p) => ({ art: 'projekt', p }));
+    }
     if (knoten.art === 'server') {
       const st = await this.standVon(knoten.srv);
       return (st.addons || []).map((a) => ({ art: 'addon', srv: knoten.srv, addon: a }));
@@ -139,6 +154,24 @@ class Serveransicht {
   }
 
   async getTreeItem(knoten) {
+    if (knoten.art === 'lokal') {
+      const t = new vscode.TreeItem('Entwicklung', vscode.TreeItemCollapsibleState.Expanded);
+      t.description = 'lokal';
+      t.tooltip = 'Die Addon-Projekte auf dieser Maschine';
+      t.iconPath = new vscode.ThemeIcon('code');
+      t.contextValue = 'lokal';
+      return t;
+    }
+    if (knoten.art === 'projekt') {
+      const p = knoten.p;
+      const t = new vscode.TreeItem(p.name, vscode.TreeItemCollapsibleState.None);
+      t.description = `${p.version}${p.commit ? ` · ${p.commit}${p.geaendert ? '+' : ''}` : ' · ohne Git'}`;
+      t.tooltip = `${p.ordner}\n${p.log[0]?.text || ''}${p.geaendert ? '\nmit ungesicherten Änderungen' : ''}\nKlick öffnet das Projekt`;
+      t.iconPath = new vscode.ThemeIcon(p.geaendert ? 'git-commit' : 'pass', p.geaendert ? new vscode.ThemeColor('editorWarning.foreground') : undefined);
+      t.command = { command: 'kieselsteinAddon.projektOeffnen', title: 'Projekt öffnen', arguments: [p.name] };
+      t.contextValue = 'projekt';
+      return t;
+    }
     if (knoten.art === 'umgebung') {
       const t = new vscode.TreeItem(knoten.name || 'Eigene Serverliste', vscode.TreeItemCollapsibleState.Expanded);
       t.description = 'Umgebung';
@@ -153,8 +186,9 @@ class Serveransicht {
       t.description = knoten.addon.zustand;
       t.iconPath = new vscode.ThemeIcon(knoten.addon.zustand === 'läuft' ? 'pass' : knoten.addon.zustand === 'fehler' ? 'error' : 'circle-slash');
       t.contextValue = 'addon';
-      t.command = { command: 'kieselsteinAddon.projektOeffnen', title: 'Projekt öffnen', arguments: [knoten.addon.name] };
-      t.tooltip = `${knoten.addon.name}: Klick öffnet das Projekt auf dieser Maschine`;
+      const url = addonAdresse(knoten.srv, knoten.addon.name);
+      t.command = { command: 'vscode.open', title: 'Im Browser öffnen', arguments: [vscode.Uri.parse(url)] };
+      t.tooltip = `${url}\nKlick öffnet das Addon im Browser, das Code-Symbol das Projekt`;
       return t;
     }
     const srv = knoten.srv;
@@ -766,7 +800,7 @@ function activate(k) {
   k.subscriptions.push(baum);
   aktualisieren().catch(() => {});
   const takt = setInterval(() => aktualisieren().catch(() => {}), 15000);
-  const umgebungen = new UmgebungenPanel(k, {
+  const umgebungen = umgebungenRef = new UmgebungenPanel(k, {
     ausgabe, konfig, serverListe: eigeneServer,
     aktiv: () => aktiveUmgebung()?.kunde || null,
     aktivSetzen: (name) => umgebungWaehlen(name),
@@ -797,7 +831,7 @@ function activate(k) {
     'kieselsteinAddon.basisAktualisieren': basisAktualisieren,
     'kieselsteinAddon.umgebungen': () => umgebungen.oeffnen(),
     'kieselsteinAddon.umgebungWaehlen': () => umgebungWaehlen(),
-    'kieselsteinAddon.projektOeffnen': (name) => umgebungen.projektOeffnen(name),
+    'kieselsteinAddon.projektOeffnen': (name) => umgebungen.projektOeffnen(typeof name === 'string' ? name : name?.addon?.name || name?.p?.name),
   };
   for (const [id, f] of Object.entries(befehle)) k.subscriptions.push(vscode.commands.registerCommand(id, f));
   k.subscriptions.push(ausgabe, leiste, { dispose: () => clearInterval(takt) },

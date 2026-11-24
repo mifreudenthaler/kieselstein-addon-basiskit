@@ -130,6 +130,8 @@ class UmgebungenPanel {
         return this.versionWaehlen(m.addon, m.stufe);
       case 'projekt':
         return this.projektOeffnen(m.addon);
+      case 'link':
+        return vscode.env.openExternal(vscode.Uri.parse(m.url));
       case 'bearbeiten':
         return vscode.commands.executeCommand('workbench.action.openSettingsJson', { revealSetting: { key: 'kieselsteinAddon.umgebungen', edit: true } });
       default:
@@ -247,6 +249,11 @@ class UmgebungenPanel {
       await s.einrichten(ziel, um.server, { paketDatei: paket.datei, schluessel: schluessel || s.neuerSchluessel(), melde });
       return `Basiskit ${paket.version} läuft jetzt in ${this.ziel(ziel.stufe)}.`;
     });
+  }
+
+  /** Die Projekte auf dieser Maschine (für die Seitenleiste). */
+  projekteJetzt() {
+    return u.projekteFinden(this.projektOrdner());
   }
 
   /** Das Projekt eines Addons öffnen (neues Fenster), sofern es auf dieser Maschine liegt. */

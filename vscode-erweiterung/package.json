@@ -167,7 +167,8 @@
       {
         "command": "kieselsteinAddon.projektOeffnen",
         "title": "Projekt öffnen",
-        "category": "Kieselstein"
+        "category": "Kieselstein",
+        "icon": "$(code)"
       }
     ],
     "menus": {
@@ -238,6 +239,11 @@
           "command": "kieselsteinAddon.serverEntfernen",
           "when": "view == kieselsteinAddon.server && viewItem =~ /^server-/",
           "group": "9_liste@2"
+        },
+        {
+          "command": "kieselsteinAddon.projektOeffnen",
+          "when": "view == kieselsteinAddon.server && viewItem == addon",
+          "group": "inline@1"
         }
       ],
       "editor/title": [
