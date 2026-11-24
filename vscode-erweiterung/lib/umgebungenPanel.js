@@ -128,6 +128,10 @@ class UmgebungenPanel {
         return this.zurueckholen(m.addon, m.von, m.nach);
       case 'version':
         return this.versionWaehlen(m.addon, m.stufe);
+      case 'projekt':
+        return this.projektOeffnen(m.addon);
+      case 'bearbeiten':
+        return vscode.commands.executeCommand('workbench.action.openSettingsJson', { revealSetting: { key: 'kieselsteinAddon.umgebungen', edit: true } });
       default:
     }
   }
@@ -243,6 +247,22 @@ class UmgebungenPanel {
       await s.einrichten(ziel, um.server, { paketDatei: paket.datei, schluessel: schluessel || s.neuerSchluessel(), melde });
       return `Basiskit ${paket.version} läuft jetzt in ${this.ziel(ziel.stufe)}.`;
     });
+  }
+
+  /** Das Projekt eines Addons öffnen (neues Fenster), sofern es auf dieser Maschine liegt. */
+  async projektOeffnen(name) {
+    const p = u.projekteFinden(this.projektOrdner()).find((x) => x.name === name);
+    if (!p) {
+      const w = await vscode.window.showInformationMessage(`Zu ${name} liegt kein Projekt in den bekannten Ordnern.`, 'Ordner eintragen');
+      if (w) await vscode.commands.executeCommand('workbench.action.openSettings', 'kieselsteinAddon.projektOrdner');
+      return;
+    }
+    const offen = (vscode.workspace.workspaceFolders || []).some((f) => f.uri.fsPath === p.ordner);
+    if (offen) {
+      vscode.window.showInformationMessage(`${name} ist in diesem Fenster schon offen.`);
+      return;
+    }
+    await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(p.ordner), { forceNewWindow: true });
   }
 
   bauUmgebung() {

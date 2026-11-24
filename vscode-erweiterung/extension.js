@@ -115,7 +115,8 @@ class Serveransicht {
   }
 
   async standVon(srv) {
-    const k = `${srv.stufe}`;
+    // je Server, nicht je Stufe: nach einem Umgebungswechsel darf kein Stand der vorigen Umgebung hängen bleiben
+    const k = `${srv.stufe}|${srv.ssh || ''}|${srv.kieselstein}`;
     if (!this.staende.has(k)) this.staende.set(k, s.stand(srv));
     return this.staende.get(k);
   }
@@ -124,8 +125,12 @@ class Serveransicht {
     if (!knoten) {
       const liste = s.kette(serverListe());
       if (!liste.length) return [];
+      // mit Umgebung: ihr Name ganz oben, die Server darunter
+      const u = aktiveUmgebung();
+      if (u || (konfig().get('umgebungen') || []).length) return [{ art: 'umgebung', name: u ? u.kunde : null }];
       return liste.map((srv) => ({ art: 'server', srv }));
     }
+    if (knoten.art === 'umgebung') return s.kette(serverListe()).map((srv) => ({ art: 'server', srv }));
     if (knoten.art === 'server') {
       const st = await this.standVon(knoten.srv);
       return (st.addons || []).map((a) => ({ art: 'addon', srv: knoten.srv, addon: a }));
@@ -134,11 +139,22 @@ class Serveransicht {
   }
 
   async getTreeItem(knoten) {
+    if (knoten.art === 'umgebung') {
+      const t = new vscode.TreeItem(knoten.name || 'Eigene Serverliste', vscode.TreeItemCollapsibleState.Expanded);
+      t.description = 'Umgebung';
+      t.tooltip = 'Mit dieser Umgebung arbeitet die Erweiterung – klicken zum Wechseln';
+      t.iconPath = new vscode.ThemeIcon('server-environment');
+      t.command = { command: 'kieselsteinAddon.umgebungWaehlen', title: 'Umgebung wählen' };
+      t.contextValue = 'umgebung';
+      return t;
+    }
     if (knoten.art === 'addon') {
       const t = new vscode.TreeItem(knoten.addon.name, vscode.TreeItemCollapsibleState.None);
       t.description = knoten.addon.zustand;
       t.iconPath = new vscode.ThemeIcon(knoten.addon.zustand === 'läuft' ? 'pass' : knoten.addon.zustand === 'fehler' ? 'error' : 'circle-slash');
       t.contextValue = 'addon';
+      t.command = { command: 'kieselsteinAddon.projektOeffnen', title: 'Projekt öffnen', arguments: [knoten.addon.name] };
+      t.tooltip = `${knoten.addon.name}: Klick öffnet das Projekt auf dieser Maschine`;
       return t;
     }
     const srv = knoten.srv;
@@ -781,6 +797,7 @@ function activate(k) {
     'kieselsteinAddon.basisAktualisieren': basisAktualisieren,
     'kieselsteinAddon.umgebungen': () => umgebungen.oeffnen(),
     'kieselsteinAddon.umgebungWaehlen': () => umgebungWaehlen(),
+    'kieselsteinAddon.projektOeffnen': (name) => umgebungen.projektOeffnen(name),
   };
   for (const [id, f] of Object.entries(befehle)) k.subscriptions.push(vscode.commands.registerCommand(id, f));
   k.subscriptions.push(ausgabe, leiste, { dispose: () => clearInterval(takt) },

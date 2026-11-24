@@ -123,7 +123,7 @@ async function stand(server) {
   const ks = server.kieselstein.replace(/\/$/, '');
   const befehl = `if [ ! -f ${q(ks + '/dist/VERSION.txt')} ]; then echo kieselstein=fehlt; exit 0; fi; `
     + `echo kieselsteinversion=$(cat ${q(ks + '/dist/VERSION.txt')}); `
-    + `if [ -x ${q(ks + '/addons/status.sh')} ]; then bash ${q(ks + '/addons/status.sh')}; else echo basiskit=; fi`;
+    + `if [ -x ${q(ks + '/addons/status.sh')} ]; then bash ${q(ks + '/addons/status.sh')}; else echo basiskit=; fi; exit 0`;
   let r;
   try {
     r = await ausfuehren(server, befehl);

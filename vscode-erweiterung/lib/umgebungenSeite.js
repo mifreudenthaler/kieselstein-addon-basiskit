@@ -163,7 +163,7 @@ function html(zustand, { nonce = '', csp = '' } = {}) {
   const m = zustand.modell;
   const kopf = `<div class="kopf"><h1>Addon-Umgebungen</h1>
     <div class="kunden">${zustand.kunden.map((k) => `<button class="kunde${k === zustand.aktiv ? ' an' : ''}" data-tun="kunde" data-kunde="${esc(k)}">${esc(k)}</button>`).join('')}
-      <button class="kunde neu" data-tun="eintragen">+ Umgebung</button></div>
+      <button class="kunde neu" data-tun="eintragen">+ Umgebung</button>${zustand.kunden.length ? '<button class="kunde neu" data-tun="bearbeiten" title="Server der Umgebungen bearbeiten (Einstellungen)">Bearbeiten</button>' : ''}</div>
     <span class="geprueft">${zustand.laedt ? '<span class="dreher"></span> prüfe die Server …' : m ? `live geprüft <b>${uhr(Math.max(...m.spalten.map((x) => x.geprueft || 0)))}</b> · ${m.spalten.filter((x) => x.stufe !== 'lokal' && x.erreichbar).length} von ${m.spalten.length - 1} Servern erreichbar` : ''}
       <button class="still" data-tun="neu" title="Neu prüfen" ${zustand.laedt || zustand.laeuft ? 'disabled' : ''}>↻ Neu prüfen</button></span></div>`;
   const leer = !zustand.kunden.length
@@ -173,7 +173,7 @@ function html(zustand, { nonce = '', csp = '' } = {}) {
   let tabelle = '';
   if (m) {
     const kopfzeile = `<tr><th>Addon</th>${m.spalten.map((sp, i) => `${i ? '<th class="zw"></th>' : ''}<th class="${sp.erreichbar ? '' : 'aus'}">${esc(sp.name)}<span class="ort">${esc(sp.ort)}</span>${sp.kieselstein ? `<span class="ort">Kieselstein ${esc(sp.kieselstein)}</span>` : ''}${sp.fehler ? `<span class="ort warn">${esc(sp.fehler)}</span>` : ''}${sp.stufeFalsch ? `<span class="ort warn">meldet Stufe „${esc(sp.stufeFalsch)}"</span>` : ''}</th>`).join('')}</tr>`;
-    const reihe = (z) => `<tr class="${z.zentrale ? 'zentrale' : ''}"><td class="name">${esc(z.titel)}${z.untertitel ? `<small>${esc(z.untertitel)}</small>` : ''}</td>${z.zellen.map((c, i) => {
+    const reihe = (z) => `<tr class="${z.zentrale ? 'zentrale' : ''}"><td class="name">${z.zentrale || !z.zellen[0].da ? esc(z.titel) : `<a href="#" data-tun="projekt" data-addon="${esc(z.name)}" title="Projekt öffnen">${esc(z.titel)}</a>`}${z.untertitel ? `<small>${esc(z.untertitel)}</small>` : ''}</td>${z.zellen.map((c, i) => {
       const u = i ? z.uebergaenge[i - 1] : null;
       const zw = u ? `<td class="zw">${u.gleich ? '<span class="gleich" title="gleicher Stand">=</span>' : ''}${u.weiter ? `<button class="haupt klein" data-tun="weiter" data-addon="${esc(z.name)}" data-von="${u.von}" data-nach="${u.nach}" ${zustand.laeuft ? 'disabled' : ''}>${esc(u.weiter)}</button>` : ''}${u.holen ? `<button class="still klein" data-tun="holen" data-addon="${esc(z.name)}" data-von="${u.nach}" data-nach="${u.von}" ${zustand.laeuft ? 'disabled' : ''}>${esc(u.holen)}</button>` : ''}${u.gesperrt ? `<span class="gesperrt">${esc(u.gesperrt)}</span>` : ''}</td>` : '';
       const kennung = c.commit ? `<span class="c">${esc(c.commit)}</span>` : c.sha ? `<span class="c" title="Prüfsumme – das Paket trägt keinen Commit">#${esc(c.sha.slice(0, 7))}</span>` : '';
@@ -214,6 +214,8 @@ th.aus{color:var(--vscode-errorForeground)}
 .ort.warn{color:var(--vscode-errorForeground)}
 td{padding:8px 10px;border-bottom:1px solid var(--vscode-panel-border);vertical-align:middle}
 td.name{font-weight:600;width:170px}
+td.name a{color:var(--vscode-textLink-foreground);text-decoration:none}
+td.name a:hover{text-decoration:underline}
 td.name small{display:block;font-weight:400;color:var(--vscode-descriptionForeground)}
 tr.zentrale td{background:var(--vscode-editor-inactiveSelectionBackground)}
 td.zw{width:150px;text-align:center}
