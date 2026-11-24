@@ -23,6 +23,27 @@ Weiter geht ein Addon nur über **„In … ausrollen"** in der Verwaltung der Z
 Menschen. Die Erweiterung bringt in die Produktion nur das Basiskit, nie ein Addon. Protokolle und Messwerte stehen
 in der Zentrale.
 
+## Addon-Umgebungen
+
+Befehl **Kieselstein: Addon-Umgebungen** (Symbol oben in der Seitenleiste): je Kunde eine Tabelle, Addons in den Zeilen,
+**Lokal** (die Addon-Projekte auf dieser Maschine) und die Stufen seiner Kette in den Spalten.
+
+- Umgebungen stehen in den Benutzereinstellungen unter `kieselsteinAddon.umgebungen`
+  (`[{ "kunde": "Auberg", "server": [{ "stufe": "test", "ssh": "root@…", "kieselstein": "/opt/kieselstein", "adresse": "http://…:8380" }] }]`),
+  „+ Umgebung" fragt sie ab. Die Projekte für „Lokal" kommen aus den geöffneten Ordnern und `kieselsteinAddon.projektOrdner`.
+- Die Erweiterung schaut nur hin und bringt Pakete. Sie stellt an einer Umgebung sonst nichts um – keine Datenbank, keine
+  Kieselstein-Version.
+- Jede Zelle wird beim Öffnen und nach jeder Aktion frisch vom Server gelesen (Uhrzeit oben). Verglichen wird über den Commit,
+  den der Bau in `addon.properties` schreibt (`commit=…`, „+" = mit ungesicherten Änderungen); ältere Pakete ohne Kennung
+  nur über die Prüfsumme.
+- **→ Stufe** bringt den Stand von links nach rechts, **← aus Stufe** holt ihn zurück, ein Klick auf eine Zelle wählt eine
+  bestimmte Version (Commit aus dem Projekt, Paket aus dem Archiv oder aus einer anderen Stufe). Vor jedem Tausch kommt das
+  laufende Paket nach `addons/archiv/<name>.war.vor-<anlass>-<zeit>`.
+- In die Produktion nur aus dem Test und nur, was dort läuft; nie direkt von Lokal. Die Zentrale kommt mit dem Basiskit der
+  Erweiterung (derselbe Weg wie „Basiskit einrichten").
+
+Logik prüfen: `node test/umgebungen-test.js`.
+
 ## Bauen und prüfen
 
 - `./bauen.sh` – Basiskit-Paket erzeugen, mitliefern, VSIX packen

@@ -1,0 +1,304 @@
+'use strict';
+/*
+ * Umgebungen: je Kunde seine Kette aus Test und Produktion (auf Wunsch Entwicklung),
+ * dazu die Addon-Projekte auf dieser Maschine („Lokal").
+ *
+ * Grundsatz: Die Erweiterung schaut nur hin und bringt Pakete. Sie stellt an
+ * einer Umgebung nichts um – keine Datenbank, keine Kieselstein-Version, kein
+ * Mitglied. Was angezeigt wird, kommt bei jedem Laden frisch vom Server.
+ *
+ * Ein Paket erkennt man an der Kennung, die der Bau in addon.properties schreibt
+ * (version, commit). Fehlt sie (ältere Pakete), zählt nur die Prüfsumme der Datei.
+ */
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawn, execFileSync } = require('node:child_process');
+const s = require('./server');
+
+const STUFEN = s.STUFEN;
+const NAME = s.STUFEN_NAME;
+
+// ---------------------------------------------------------------- Server
+
+/** Ein Befehl für den ganzen Zustand eines Servers, in Zeilen „art=feld|feld|…". */
+function zustandsBefehl(server) {
+  const ks = server.kieselstein.replace(/\/$/, '');
+  const a = `${ks}/addons`;
+  return `A=${s.q(a)}
+if [ ! -d "$A" ]; then echo "basiskit="; exit 0; fi
+echo "basiskit=$(cat "$A/config/basiskit-version" 2>/dev/null)"
+echo "stufe=$(sed -n 's/^STUFE=//p' "$A/config/addon-server.conf" 2>/dev/null | tail -1)"
+echo "kieselstein=$(cat ${s.q(ks + '/dist/VERSION.txt')} 2>/dev/null | head -1)"
+if pgrep -f -- "-Dkieselstein.addons.dir=$A " >/dev/null 2>&1; then echo laeuft=ja; else echo laeuft=nein; fi
+props() {
+  if command -v unzip >/dev/null 2>&1; then unzip -p "$1" WEB-INF/classes/addon.properties 2>/dev/null
+  elif command -v python3 >/dev/null 2>&1; then python3 -c 'import sys,zipfile
+try: sys.stdout.write(zipfile.ZipFile(sys.argv[1]).read("WEB-INF/classes/addon.properties").decode("utf-8","replace"))
+except Exception: pass' "$1"
+  fi
+}
+for w in "$A"/deployments/*.war; do
+  [ -e "$w" ] || continue
+  n=$(basename "$w" .war); z=startet
+  [ -e "$w.deployed" ] && z=laeuft
+  [ -e "$w.failed" ] && z=fehler
+  { [ -e "$w.skipdeploy" ] || [ -e "$w.undeployed" ]; } && z=abgeschaltet
+  if [ -d "$w" ]; then echo "addon=$n|live|||||"; continue; fi
+  p=$(props "$w")
+  v=$(printf '%s\\n' "$p" | sed -n 's/^version=//p' | tr -d '\\r' | head -1)
+  c=$(printf '%s\\n' "$p" | sed -n 's/^commit=//p' | tr -d '\\r' | head -1)
+  echo "addon=$n|$z|$(sha256sum "$w" | cut -c1-12)|$v|$c|$(date -r "$w" +%s)"
+done
+for w in "$A"/archiv/*; do
+  [ -f "$w" ] || continue
+  case "$(basename "$w")" in *.war*) ;; *) continue ;; esac
+  p=$(props "$w")
+  v=$(printf '%s\\n' "$p" | sed -n 's/^version=//p' | tr -d '\\r' | head -1)
+  c=$(printf '%s\\n' "$p" | sed -n 's/^commit=//p' | tr -d '\\r' | head -1)
+  echo "archiv=$(basename "$w")|$(date -r "$w" +%s)|$v|$c|$(sha256sum "$w" | cut -c1-12)"
+done
+echo ende=ja`;
+}
+
+/** Zeilen aus {@link zustandsBefehl} lesen. Reine Funktion – hat Tests. */
+function zustandLesen(text) {
+  const z = { basiskit: null, stufe: null, kieselstein: null, laeuft: false, addons: {}, archiv: [], vollstaendig: false };
+  for (const zeile of String(text).split('\n')) {
+    const i = zeile.indexOf('=');
+    if (i < 0) continue;
+    const k = zeile.slice(0, i).trim();
+    const v = zeile.slice(i + 1).trim();
+    if (k === 'addon') {
+      const [name, zustand, sha, version, commit, zeit] = v.split('|');
+      z.addons[name] = { name, zustand, sha: sha || '', version: version || '', commit: commit || '', zeit: zeit ? Number(zeit) * 1000 : null };
+    } else if (k === 'archiv') {
+      const [datei, zeit, version, commit, sha] = v.split('|');
+      const name = datei.replace(/\.war.*$/, '');
+      z.archiv.push({ datei, name, zeit: Number(zeit) * 1000, version: version || '', commit: commit || '', sha: sha || '' });
+    } else if (k === 'basiskit') z.basiskit = v || null;
+    else if (k === 'stufe') z.stufe = v || null;
+    else if (k === 'kieselstein') z.kieselstein = v || null;
+    else if (k === 'laeuft') z.laeuft = v === 'ja';
+    else if (k === 'ende') z.vollstaendig = true;
+  }
+  z.archiv.sort((a, b) => b.zeit - a.zeit);
+  return z;
+}
+
+/** Den Zustand eines Servers holen – nie gecacht, immer vom Server. */
+async function zustand(server) {
+  const beginn = Date.now();
+  let r;
+  try {
+    r = await s.ausfuehren(server, zustandsBefehl(server));
+  } catch (e) {
+    return { erreichbar: false, fehler: e.message, addons: {}, archiv: [], geprueft: Date.now() };
+  }
+  const z = zustandLesen(r.aus);
+  if (r.code !== 0 || !z.vollstaendig) {
+    return { erreichbar: false, fehler: r.aus.trim().split('\n').pop() || `Befehl endete mit ${r.code}`, addons: {}, archiv: [], geprueft: Date.now() };
+  }
+  return { ...z, erreichbar: true, installiert: Boolean(z.basiskit), dauer: Date.now() - beginn, geprueft: Date.now() };
+}
+
+// ---------------------------------------------------------------- Lokal
+
+function git(ordner, ...args) {
+  try {
+    return execFileSync('git', ['-C', ordner, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  } catch {
+    return null;
+  }
+}
+
+/** Ein Addon-Projekt: Ordner mit src/main/resources/addon.properties und build.gradle. */
+function istProjekt(ordner) {
+  return fs.existsSync(path.join(ordner, 'src/main/resources/addon.properties')) && fs.existsSync(path.join(ordner, 'build.gradle'));
+}
+
+/** Die Projekte in den genannten Ordnern und eine Ebene darunter. */
+function projekteFinden(ordnerListe) {
+  const gefunden = new Map();
+  for (const o of ordnerListe) {
+    if (!o || !fs.existsSync(o)) continue;
+    const kandidaten = [o];
+    try {
+      for (const d of fs.readdirSync(o, { withFileTypes: true })) if (d.isDirectory() && !d.name.startsWith('.')) kandidaten.push(path.join(o, d.name));
+    } catch { /* nicht lesbar */ }
+    for (const k of kandidaten) {
+      if (!istProjekt(k)) continue;
+      const p = projekt(k);
+      if (p && !gefunden.has(p.name)) gefunden.set(p.name, p);
+    }
+  }
+  return [...gefunden.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Name des Pakets (archiveFileName), Version und Git-Stand eines Projekts. */
+function projekt(ordner) {
+  const gradle = fs.readFileSync(path.join(ordner, 'build.gradle'), 'utf8');
+  const datei = (gradle.match(/archiveFileName\s*=\s*['"]([^'"]+\.war)['"]/) || [])[1];
+  // die Vorlage für neue Addons ist kein Addon; die Zentrale kommt mit dem Basiskit, nicht als Projekt
+  if (!datei || datei.includes('__') || datei === 'zentrale.war') return null;
+  const version = (gradle.match(/^version\s*=\s*['"]([^'"]+)['"]/m) || [])[1] || '';
+  const commit = git(ordner, 'rev-parse', '--short=7', 'HEAD');
+  const geaendert = Boolean(git(ordner, 'status', '--porcelain', '--untracked-files=no'));
+  const log = (git(ordner, 'log', '-20', '--format=%h|%ct|%s') || '').split('\n').filter(Boolean).map((l) => {
+    const [h, t, ...rest] = l.split('|');
+    return { commit: h, zeit: Number(t) * 1000, text: rest.join('|') };
+  });
+  return {
+    name: datei.replace(/\.war$/, ''), datei, ordner, version, commit, geaendert, log,
+    kennung: gradle.includes('commit:'), // schreibt der Bau den Commit ins Paket?
+  };
+}
+
+/**
+ * Wie steht ein Server-Commit zum lokalen Stand? gleich, aelter (im Verlauf vor HEAD), neuer
+ * (HEAD liegt davor), anders (abgezweigt) oder unbekannt (nicht in diesem Repo, oder ohne Kennung).
+ */
+function vergleich(p, commit) {
+  if (!p || !p.commit || !commit) return 'unbekannt';
+  const c = commit.replace(/\+$/, '');
+  const dreckig = commit.endsWith('+');
+  if (p.commit.startsWith(c) || c.startsWith(p.commit)) return dreckig || p.geaendert ? 'aehnlich' : 'gleich';
+  if (git(p.ordner, 'cat-file', '-e', `${c}^{commit}`) === null) return 'unbekannt';
+  const vor = (a, b) => {
+    try { execFileSync('git', ['-C', p.ordner, 'merge-base', '--is-ancestor', a, b], { stdio: 'ignore' }); return true; } catch { return false; }
+  };
+  if (vor(c, 'HEAD')) return 'aelter';
+  if (vor('HEAD', c)) return 'neuer';
+  return 'anders';
+}
+
+/** Wie viele Commits liegt c hinter HEAD? */
+function abstand(p, commit) {
+  const c = (commit || '').replace(/\+$/, '');
+  const n = git(p.ordner, 'rev-list', '--count', `${c}..HEAD`);
+  return n === null ? null : Number(n);
+}
+
+// ---------------------------------------------------------------- Bauen, holen, installieren
+
+function lauf(befehl, args, ordner, melde, umgebung) {
+  return new Promise((fertig, scheitern) => {
+    const p = spawn(befehl, args, { cwd: ordner, env: { ...process.env, ...umgebung } });
+    let aus = '';
+    const lies = (b) => { const t = b.toString(); aus += t; t.split(/\r?\n/).filter(Boolean).forEach((z) => melde(z)); };
+    p.stdout.on('data', lies);
+    p.stderr.on('data', lies);
+    p.on('error', scheitern);
+    p.on('close', (code) => (code === 0 ? fertig(aus) : scheitern(new Error(`${befehl} ${args.join(' ')} endete mit ${code}:\n${aus.split('\n').slice(-12).join('\n')}`))));
+  });
+}
+
+/**
+ * Ein Paket bauen: der aktuelle Stand im Ordner, oder ein bestimmter Commit in einem
+ * eigenen Arbeitsordner (git worktree) – der Ordner des Projekts bleibt unberührt.
+ * Liefert den Pfad der WAR-Datei (Kopie unter /tmp).
+ */
+async function bauen(p, commit, { melde = () => {}, umgebung = {} } = {}) {
+  const ziel = fs.mkdtempSync(path.join(os.tmpdir(), `ks-paket-${p.name}-`));
+  let ordner = p.ordner;
+  let arbeitsordner = null;
+  if (commit && !p.commit.startsWith(commit) && !commit.startsWith(p.commit)) {
+    arbeitsordner = path.join(ziel, 'quelle');
+    melde(`${p.name}: Stand ${commit} in eigenem Arbeitsordner auschecken …`);
+    await lauf('git', ['-C', p.ordner, 'worktree', 'add', '--detach', arbeitsordner, commit], p.ordner, melde);
+    for (const n of ['.kieselstein-client', 'basiskit']) {
+      const q = path.join(p.ordner, n);
+      if (fs.existsSync(q) && !fs.existsSync(path.join(arbeitsordner, n))) fs.symlinkSync(q, path.join(arbeitsordner, n));
+    }
+    ordner = arbeitsordner;
+  }
+  try {
+    melde(`${p.name}: bauen (${commit || p.commit}${!commit && p.geaendert ? ' mit lokalen Änderungen' : ''}) …`);
+    await lauf('./gradlew', ['war', '-q', '--console=plain'], ordner, melde, umgebung);
+    const war = path.join(ordner, 'build', 'libs', p.datei);
+    if (!fs.existsSync(war)) throw new Error(`Nach dem Bau fehlt ${war}`);
+    const kopie = path.join(ziel, p.datei);
+    fs.copyFileSync(war, kopie);
+    return kopie;
+  } finally {
+    if (arbeitsordner) await lauf('git', ['-C', p.ordner, 'worktree', 'remove', '--force', arbeitsordner], p.ordner, () => {}).catch(() => {});
+  }
+}
+
+/** Ein Paket vom Server holen: aus deployments/ (laufend) oder aus archiv/<datei>. */
+async function holen(server, quelle, { melde = () => {} } = {}) {
+  const a = `${server.kieselstein.replace(/\/$/, '')}/addons`;
+  const entfernt = `${a}/${quelle}`;
+  const ziel = fs.mkdtempSync(path.join(os.tmpdir(), 'ks-geholt-'));
+  const name = path.basename(quelle).replace(/(\.war).*$/, '$1');
+  const lokal = path.join(ziel, name);
+  melde(`${NAME[server.stufe]}: ${quelle} holen …`);
+  if (!server.ssh) {
+    fs.copyFileSync(entfernt, lokal);
+    return lokal;
+  }
+  await new Promise((fertig, scheitern) => {
+    const p = spawn('scp', ['-q', '-o', 'BatchMode=yes', `${server.ssh}:${entfernt}`, lokal]);
+    let f = '';
+    p.stderr.on('data', (b) => { f += b; });
+    p.on('error', scheitern);
+    p.on('close', (code) => (code === 0 ? fertig() : scheitern(new Error(`Holen gescheitert: ${f.trim()}`))));
+  });
+  return lokal;
+}
+
+/**
+ * Ein Paket auf einem Server installieren: das laufende zuerst ins Archiv
+ * (archiv/<name>.war.vor-<anlass>-<zeit>), dann tauschen und warten, bis WildFly
+ * es gestartet oder abgelehnt hat. Im Live-Modus (Ordner statt Datei) wird nichts getauscht.
+ */
+async function installieren(server, war, { anlass = 'tausch', sekunden = 180, melde = () => {} } = {}) {
+  const a = `${server.kieselstein.replace(/\/$/, '')}/addons`;
+  const d = `${a}/deployments`;
+  const name = path.basename(war);
+  const st = await zustand(server);
+  if (!st.erreichbar) throw new Error(`${NAME[server.stufe]} ist nicht erreichbar: ${st.fehler}`);
+  if (!st.installiert) throw new Error(`Auf ${NAME[server.stufe]} ist das Basiskit nicht eingerichtet.`);
+  if (st.stufe && st.stufe !== server.stufe) {
+    throw new Error(`Der Addon-Server unter ${server.kieselstein} meldet die Stufe „${st.stufe}", eingetragen ist „${server.stufe}" – bitte die Umgebung prüfen.`);
+  }
+  if (st.addons[name.replace(/\.war$/, '')]?.zustand === 'live') throw new Error(`${name} läuft dort im Live-Modus – erst beenden.`);
+  const marke = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '').replace(/^(\d{8})(\d{4})$/, '$1-$2');
+  const sauber = String(anlass).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'tausch';
+  melde(`${NAME[server.stufe]}: altes ${name} ins Archiv …`);
+  await s.pflicht(server, `mkdir -p ${s.q(a + '/archiv')} && if [ -f ${s.q(d + '/' + name)} ]; then cp ${s.q(d + '/' + name)} ${s.q(`${a}/archiv/${name}.vor-${sauber}-${marke}`)}; fi`);
+  melde(`${NAME[server.stufe]}: ${name} hochladen …`);
+  await s.hochladen(server, war, `${d}/.${name}.neu`);
+  await s.pflicht(server, `cd ${s.q(d)} && rm -f ${s.q(name)}.deployed ${s.q(name)}.failed ${s.q(name)}.skipdeploy ${s.q(name)}.undeployed `
+    + `&& mv ${s.q('.' + name + '.neu')} ${s.q(name)} && touch ${s.q(name + '.dodeploy')}`);
+  const beginn = Date.now();
+  while (Date.now() - beginn < sekunden * 1000) {
+    const r = await s.ausfuehren(server, `cd ${s.q(d)}; if [ -e ${s.q(name + '.failed')} ]; then echo FEHLER; head -c 1500 ${s.q(name + '.failed')}; `
+      + `elif [ -e ${s.q(name + '.deployed')} ] && [ ! -e ${s.q(name + '.dodeploy')} ] && [ ! -e ${s.q(name + '.isdeploying')} ]; then echo OK; else echo WARTEN; fi`);
+    if (r.aus.startsWith('OK')) {
+      melde(`${NAME[server.stufe]}: ${name} läuft (${Math.round((Date.now() - beginn) / 1000)} s)`);
+      return;
+    }
+    if (r.aus.startsWith('FEHLER')) throw new Error(`${NAME[server.stufe]}: WildFly konnte ${name} nicht starten. Das alte Paket liegt im Archiv.\n${r.aus.slice(7)}`);
+    await new Promise((x) => setTimeout(x, 1000));
+  }
+  throw new Error(`${NAME[server.stufe]}: ${name} ist nach ${sekunden} s noch nicht gestartet.`);
+}
+
+// ---------------------------------------------------------------- Einstellungen
+
+/**
+ * Die eingetragenen Umgebungen: [{ kunde, server: [{stufe, ssh, kieselstein, adresse, portVersatz}] }].
+ * Gibt es noch keine, wird die bisherige Serverliste als eine Umgebung gezeigt.
+ */
+function umgebungenAus(eintraege, serverListe) {
+  const liste = (Array.isArray(eintraege) ? eintraege : [])
+    .filter((u) => u && u.kunde && Array.isArray(u.server))
+    .map((u) => ({ kunde: String(u.kunde), server: s.kette(u.server.filter((x) => x && STUFEN.includes(x.stufe) && x.kieselstein)) }));
+  if (!liste.length && Array.isArray(serverListe) && serverListe.length) liste.push({ kunde: 'Eigene Kette', server: s.kette(serverListe), ausServerliste: true });
+  return liste;
+}
+
+module.exports = {
+  zustandsBefehl, zustandLesen, zustand, projekteFinden, projekt, vergleich, abstand, bauen, holen, installieren, umgebungenAus,
+};

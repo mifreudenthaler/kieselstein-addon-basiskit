@@ -47,10 +47,12 @@
       { "command": "kieselsteinAddon.testen", "title": "Tests des Addons ausführen", "category": "Kieselstein" },
       { "command": "kieselsteinAddon.oeffnen", "title": "Addon im Browser öffnen", "category": "Kieselstein" },
       { "command": "kieselsteinAddon.fassade", "title": "Fassade nachschlagen", "category": "Kieselstein" },
-      { "command": "kieselsteinAddon.updatePruefen", "title": "Nach einer neueren Fassung suchen", "category": "Kieselstein" }
+      { "command": "kieselsteinAddon.updatePruefen", "title": "Nach einer neueren Fassung suchen", "category": "Kieselstein" },
+      { "command": "kieselsteinAddon.umgebungen", "title": "Addon-Umgebungen", "category": "Kieselstein", "icon": "$(server-environment)" }
     ],
     "menus": {
       "view/title": [
+        { "command": "kieselsteinAddon.umgebungen", "when": "view == kieselsteinAddon.server", "group": "navigation@0" },
         { "command": "kieselsteinAddon.serverEintragen", "when": "view == kieselsteinAddon.server", "group": "navigation@1" },
         { "command": "kieselsteinAddon.anlegen", "when": "view == kieselsteinAddon.server", "group": "navigation@2" },
         { "command": "kieselsteinAddon.liveStarten", "when": "view == kieselsteinAddon.server", "group": "navigation@2" },
@@ -75,6 +77,18 @@
     "configuration": {
       "title": "Kieselstein-Addon",
       "properties": {
+        "kieselsteinAddon.umgebungen": {
+          "type": "array",
+          "default": [],
+          "description": "Umgebungen je Kunde für die Übersicht „Addon-Umgebungen\": [{ kunde, server: [{ stufe (entwicklung|test|produktion), ssh, kieselstein, adresse }] }]. Die Erweiterung zeigt dort nur an und bringt Pakete hin.",
+          "items": { "type": "object", "properties": { "kunde": { "type": "string" }, "server": { "type": "array" } }, "required": ["kunde", "server"] }
+        },
+        "kieselsteinAddon.projektOrdner": {
+          "type": "array",
+          "default": [],
+          "items": { "type": "string" },
+          "description": "Ordner mit Addon-Projekten für die Spalte „Lokal\" (sie und eine Ebene darunter). Dazu kommen immer die geöffneten Ordner und ihre übergeordneten."
+        },
         "kieselsteinAddon.server": {
           "type": "array",
           "default": [],

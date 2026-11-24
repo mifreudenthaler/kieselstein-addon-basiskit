@@ -1,0 +1,118 @@
+// Logik der Seite „Addon-Umgebungen" ohne VS Code und ohne Server: node test/umgebungen-test.js
+const assert = require('node:assert');
+const u = require('../lib/umgebungen');
+const seite = require('../lib/umgebungenSeite');
+
+let n = 0;
+const fall = (name, f) => { f(); n++; console.log('✔', name); };
+
+fall('Zustand vom Server lesen', () => {
+  const z = u.zustandLesen(['basiskit=0.2.9', 'stufe=test', 'laeuft=ja',
+    'addon=versand|laeuft|87548c7c8337|0.1.0|d907894|1795437643',
+    'addon=reset|fehler|aaaa|0.2.1||1795437643',
+    'archiv=versand.war.vor-x-20261123-1645|1795437000|0.1.0|b895c80|1234567890ab',
+    'ende=ja'].join('\n'));
+  assert.equal(z.vollstaendig, true);
+  assert.equal(z.addons.versand.commit, 'd907894');
+  assert.equal(z.addons.reset.zustand, 'fehler');
+  assert.equal(z.archiv[0].datei, 'versand.war.vor-x-20261123-1645');
+});
+
+fall('abgebrochene Antwort zählt nicht als vollständig', () => {
+  assert.equal(u.zustandLesen('basiskit=0.2.9\naddon=x|laeuft|a|1|c|1').vollstaendig, false);
+});
+
+fall('Archivdateien dem richtigen Addon zuordnen', () => {
+  assert.ok(seite.archivVon('versand.war.vor-sperre-20261120-1454', 'versand'));
+  assert.ok(seite.archivVon('auftraege-0.3.0-20261021-140220.war', 'auftraege'));
+  assert.ok(seite.archivVon('zentrale-alt-20261021-135950.war', 'zentrale'));
+  assert.ok(!seite.archivVon('versand-extra.war', 'versand'));
+  assert.ok(!seite.archivVon('shopify-import.war.vor-x', 'shop'));
+});
+
+fall('derselbe Stand: Commit vor Prüfsumme, Änderungen zählen', () => {
+  assert.ok(seite.derselbe({ commit: 'abc1234', sha: '1' }, { commit: 'abc1234', sha: '2' }));
+  assert.ok(!seite.derselbe({ commit: 'abc1234+' }, { commit: 'abc1234' }));
+  assert.ok(seite.derselbe({ sha: 'x' }, { sha: 'x' }));
+  assert.ok(!seite.derselbe({ commit: 'a' }, null));
+});
+
+const umgebung = { kunde: 'Probe', server: [
+  { stufe: 'test', ssh: 'root@t', kieselstein: '/opt/k' },
+  { stufe: 'produktion', ssh: 'root@p', kieselstein: '/opt/k' }] };
+const projekt = { name: 'versand', version: '0.1.0', commit: 'd907894', geaendert: false, kennung: true, log: [{ commit: 'd907894', text: 'x' }] };
+const hilfe = (v) => ({ vergleich: () => v, abstand: () => 2, zentraleLokal: { version: '0.2.9' } });
+const zustand = (a) => ({ erreichbar: true, installiert: true, laeuft: true, stufe: null, addons: a, archiv: [], geprueft: 1 });
+
+fall('Lokal neuer als Test: → Test; Test = Produktion: =', () => {
+  const z = new Map([
+    ['test', { ...zustand({ versand: { name: 'versand', zustand: 'laeuft', commit: 'b895c80', version: '0.1.0' } }), stufe: 'test' }],
+    ['produktion', { ...zustand({ versand: { name: 'versand', zustand: 'laeuft', commit: 'b895c80', version: '0.1.0' } }), stufe: 'produktion' }]]);
+  const m = seite.modell(umgebung, z, [projekt], hilfe('aelter'));
+  const r = m.zeilen.find((x) => x.name === 'versand');
+  assert.equal(r.zellen[1].text, 'läuft, 2 Stände älter');
+  assert.equal(r.uebergaenge[0].weiter, '→ Test');
+  assert.equal(r.uebergaenge[1].gleich, true);
+  assert.equal(r.uebergaenge[1].weiter, null);
+});
+
+fall('nie direkt von Lokal in die Produktion, nie aus einem nicht laufenden Test', () => {
+  const nurProd = { kunde: 'P', server: [{ stufe: 'produktion', ssh: 'x', kieselstein: '/k' }] };
+  const m = seite.modell(nurProd, new Map([['produktion', { ...zustand({}), stufe: 'produktion' }]]), [projekt], hilfe('unbekannt'));
+  const r = m.zeilen.find((x) => x.name === 'versand');
+  assert.equal(r.uebergaenge[0].weiter, null);
+  assert.match(r.uebergaenge[0].gesperrt, /nur aus dem Test/);
+  const z = new Map([
+    ['test', { ...zustand({ versand: { name: 'versand', zustand: 'fehler', commit: 'd907894', version: '0.1.0' } }), stufe: 'test' }],
+    ['produktion', { ...zustand({}), stufe: 'produktion' }]]);
+  const m2 = seite.modell(umgebung, z, [projekt], hilfe('gleich'));
+  const r2 = m2.zeilen.find((x) => x.name === 'versand');
+  assert.equal(r2.zellen[1].klasse, 'weg');
+  assert.equal(r2.uebergaenge[1].weiter, null);
+  assert.match(r2.uebergaenge[1].gesperrt, /erst, wenn es in Test läuft/);
+});
+
+fall('Produktion anders als Test: ← holen angeboten', () => {
+  const z = new Map([
+    ['test', { ...zustand({ versand: { name: 'versand', zustand: 'laeuft', commit: 'd907894', version: '0.1.0' } }), stufe: 'test' }],
+    ['produktion', { ...zustand({ versand: { name: 'versand', zustand: 'laeuft', commit: 'b895c80', version: '0.1.0' } }), stufe: 'produktion' }]]);
+  const m = seite.modell(umgebung, z, [projekt], hilfe('gleich'));
+  const r = m.zeilen.find((x) => x.name === 'versand');
+  assert.equal(r.uebergaenge[1].weiter, '→ Produktion');
+  assert.equal(r.uebergaenge[1].holen, '← aus Produktion');
+});
+
+fall('nicht erreichbarer Server: keine Knöpfe, Zelle rot', () => {
+  const z = new Map([['test', { erreichbar: false, fehler: 'Zeitüberschreitung', addons: {}, archiv: [] }]]);
+  const m = seite.modell({ kunde: 'X', server: [umgebung.server[0]] }, z, [projekt], hilfe('gleich'));
+  const r = m.zeilen.find((x) => x.name === 'versand');
+  assert.equal(r.zellen[1].klasse, 'weg');
+  assert.equal(r.uebergaenge[0].weiter, null);
+  assert.equal(m.spalten[1].fehler, 'Zeitüberschreitung');
+});
+
+fall('Server meldet eine andere Stufe als eingetragen: gesperrt', () => {
+  const z = new Map([['test', { ...zustand({}), stufe: 'produktion' }]]);
+  const m = seite.modell({ kunde: 'X', server: [umgebung.server[0]] }, z, [projekt], hilfe('gleich'));
+  assert.match(m.zeilen.find((x) => x.name === 'versand').uebergaenge[0].gesperrt, /Stufe/);
+});
+
+fall('Zentrale: Basiskit der Erweiterung in jede Stufe, auch hinter einer gleichen', () => {
+  const z = new Map([
+    ['test', { ...zustand({ zentrale: { name: 'zentrale', zustand: 'laeuft', version: '0.2.9' } }), stufe: 'test' }],
+    ['produktion', { ...zustand({ zentrale: { name: 'zentrale', zustand: 'laeuft', version: '0.2.8' } }), stufe: 'produktion' }]]);
+  const m = seite.modell(umgebung, z, [], hilfe('gleich'));
+  const r = m.zeilen[0];
+  assert.equal(r.uebergaenge[0].gleich, true);
+  assert.equal(r.uebergaenge[1].weiter, 'Basiskit 0.2.9 → Produktion');
+});
+
+fall('Seite rendert ohne Umgebung und mit Umgebung', () => {
+  assert.match(seite.html({ kunden: [], aktiv: null, modell: null }), /Umgebung eintragen/);
+  const z = new Map([['test', { ...zustand({}), stufe: 'test' }]]);
+  const h = seite.html({ kunden: ['X'], aktiv: 'X', modell: seite.modell({ kunde: 'X', server: [umgebung.server[0]] }, z, [projekt], hilfe('gleich')) });
+  assert.match(h, /data-tun="weiter"/);
+  assert.ok(!/undefined/.test(h.replace(/acquireVsCodeApi === 'function'/, '')));
+});
+
+console.log(`${n} Fälle grün`);

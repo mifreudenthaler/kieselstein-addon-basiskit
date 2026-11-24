@@ -18,6 +18,7 @@ const w = require('./lib/werkzeug');
 const s = require('./lib/server');
 const f = require('./lib/formular');
 const { Live } = require('./lib/live');
+const { UmgebungenPanel } = require('./lib/umgebungenPanel');
 
 let ausgabe;
 let leiste;
@@ -698,6 +699,12 @@ function activate(k) {
   k.subscriptions.push(vscode.window.registerTreeDataProvider('kieselsteinAddon.server', ansicht));
   aktualisieren().catch(() => {});
   const takt = setInterval(() => aktualisieren().catch(() => {}), 15000);
+  const umgebungen = new UmgebungenPanel(k, {
+    ausgabe, konfig, serverListe,
+    // im Basiskit-Repo selbst: das frisch gebaute Paket aus build/paket
+    basiskitWurzel: () => (vscode.workspace.workspaceFolders || []).map((x) => x.uri.fsPath)
+      .find((o) => require('node:fs').existsSync(path.join(o, 'zentrale'))) || null,
+  });
 
   const befehle = {
     'kieselsteinAddon.serverEintragen': serverEintragen,
@@ -719,6 +726,7 @@ function activate(k) {
     'kieselsteinAddon.liveBeenden': liveBeenden,
     'kieselsteinAddon.bibliothekenHolen': bibliothekenHolen,
     'kieselsteinAddon.basisAktualisieren': basisAktualisieren,
+    'kieselsteinAddon.umgebungen': () => umgebungen.oeffnen(),
   };
   for (const [id, f] of Object.entries(befehle)) k.subscriptions.push(vscode.commands.registerCommand(id, f));
   k.subscriptions.push(ausgabe, leiste, { dispose: () => clearInterval(takt) },
@@ -729,7 +737,7 @@ function activate(k) {
   setTimeout(() => projektPruefen().catch(() => {}), 2000);
 
   // Für automatische Tests: dieselben Bausteine, ohne Eingabefelder
-  return { server: s, werkzeug: w, formular: f, projektAnlegen, live: () => live, liveStarten, liveBeenden, ansicht, serverListe, serverSpeichern, basiskitEinrichten, inErsteStufe, schluessel, neuer, githubRepo };
+  return { umgebungen, server: s, werkzeug: w, formular: f, projektAnlegen, live: () => live, liveStarten, liveBeenden, ansicht, serverListe, serverSpeichern, basiskitEinrichten, inErsteStufe, schluessel, neuer, githubRepo };
 }
 
 function deactivate() {}

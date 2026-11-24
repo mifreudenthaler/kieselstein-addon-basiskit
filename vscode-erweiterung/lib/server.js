@@ -317,5 +317,5 @@ function neuerSchluessel() {
 
 module.exports = {
   STUFEN, STUFEN_NAME, kette, ersteStufe, naechste, vorige, verbinden, ausfuehren, stand, paket, einrichten,
-  starten, anhalten, inErsteStufeLaden, neuerSchluessel, clientBibliotheken,
+  starten, anhalten, inErsteStufeLaden, neuerSchluessel, clientBibliotheken, q, pflicht, hochladen,
 };

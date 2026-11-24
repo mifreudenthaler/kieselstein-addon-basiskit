@@ -1,0 +1,256 @@
+'use strict';
+/*
+ * Die Seite „Addon-Umgebungen": je Kunde eine Tabelle, Addons in den Zeilen, Lokal und
+ * die Stufen der Kette in den Spalten, dazwischen die Knöpfe zum Weitergeben und Holen.
+ *
+ * modell() ist eine reine Funktion aus Umgebungen, Server-Zuständen und Projekten – sie
+ * entscheidet, was „gleich" heißt und welche Knöpfe es gibt, und hat Tests. html()
+ * macht daraus die Seite; Farben kommen aus dem Thema von VS Code.
+ */
+const NAME = { lokal: 'Lokal', entwicklung: 'Entwicklung', test: 'Test', produktion: 'Produktion' };
+
+/** Gehört eine Archivdatei zu diesem Addon? (name.war.vor-…, name-0.3.0-….war, name-alt-….war) */
+function archivVon(datei, name) {
+  return datei === `${name}.war` || datei.startsWith(`${name}.war.`) || new RegExp(`^${name.replace(/[-.]/g, '\\$&')}-(\\d|alt)`).test(datei);
+}
+
+function kuerzen(t, n) {
+  return t.length > n ? t.slice(0, n - 1).replace(/[\s,;:]+\S*$/, '') + ' …' : t;
+}
+
+function kurz(c) {
+  return (c || '').replace(/\+$/, '');
+}
+
+/** Sind zwei Pakete derselbe Stand? Commit, wenn beide einen haben; sonst die Prüfsumme. */
+function derselbe(a, b) {
+  if (!a || !b) return false;
+  if (a.commit && b.commit) return kurz(a.commit) === kurz(b.commit) && a.commit.endsWith('+') === b.commit.endsWith('+');
+  if (a.sha && b.sha) return a.sha === b.sha;
+  return false;
+}
+
+/**
+ * @param umgebung   { kunde, server: [...] }
+ * @param zustaende  Map stufe → Ergebnis von umgebungen.zustand()
+ * @param projekte   Ergebnis von projekteFinden()
+ * @param hilfe      { vergleich(projekt, commit), abstand(projekt, commit), zentraleLokal: {version} | null }
+ */
+function modell(umgebung, zustaende, projekte, hilfe) {
+  const stufen = ['lokal', ...umgebung.server.map((x) => x.stufe)];
+  const spalten = stufen.map((st) => {
+    if (st === 'lokal') return { stufe: st, name: NAME.lokal, ort: 'Projekte auf dieser Maschine', erreichbar: true };
+    const srv = umgebung.server.find((x) => x.stufe === st);
+    const z = zustaende.get(st) || { erreichbar: false, fehler: 'noch nicht geprüft' };
+    return {
+      stufe: st, name: NAME[st], ort: srv.ssh || 'diese Maschine', adresse: srv.adresse, erreichbar: z.erreichbar,
+      fehler: z.erreichbar ? (z.installiert ? (z.laeuft ? null : 'Addon-Server steht') : 'Basiskit nicht eingerichtet') : z.fehler,
+      stufeFalsch: z.erreichbar && z.stufe && z.stufe !== st ? z.stufe : null,
+      geprueft: z.geprueft || null, kieselstein: z.kieselstein || null,
+    };
+  });
+
+  const namen = new Set(projekte.map((p) => p.name));
+  for (const z of zustaende.values()) for (const n of Object.keys(z.addons || {})) if (n !== 'zentrale') namen.add(n);
+
+  const zeilen = [];
+  // Zentrale zuerst: kommt mit dem Basiskit, nicht aus einem Projekt
+  zeilen.push(zeile('zentrale', true));
+  for (const n of [...namen].sort()) zeilen.push(zeile(n, false));
+  return { kunde: umgebung.kunde, ausServerliste: Boolean(umgebung.ausServerliste), spalten, zeilen };
+
+  function zeile(name, istZentrale) {
+    const p = istZentrale ? null : projekte.find((x) => x.name === name) || null;
+    const zellen = stufen.map((st) => {
+      if (st === 'lokal') {
+        if (istZentrale) {
+          const zl = hilfe.zentraleLokal;
+          return zl ? { stufe: st, da: true, version: zl.version, text: 'Basiskit der Erweiterung', klasse: 'halt' } : { stufe: st, da: false, text: 'kein Paket', klasse: 'leer' };
+        }
+        if (!p) return { stufe: st, da: false, text: 'kein Projekt hier', klasse: 'leer' };
+        return {
+          stufe: st, da: true, version: p.version, commit: p.commit + (p.geaendert ? '+' : ''),
+          text: kuerzen(p.log[0]?.text || '', 70), klasse: 'halt', ohneKennung: !p.kennung,
+          hinweis: p.geaendert ? 'mit ungesicherten Änderungen' : (p.kennung ? '' : 'Bau schreibt noch keinen Commit ins Paket'),
+        };
+      }
+      const z = zustaende.get(st);
+      if (!z || !z.erreichbar) return { stufe: st, da: false, unbekannt: true, text: 'nicht erreichbar', klasse: 'weg' };
+      const a = z.addons[name];
+      const archiv = (z.archiv || []).filter((x) => archivVon(x.datei, name));
+      if (!a) return { stufe: st, da: false, text: 'nicht installiert', klasse: 'leer', archiv };
+      const zelle = { stufe: st, da: true, version: a.version, commit: a.commit, sha: a.sha, zeit: a.zeit, zustand: a.zustand, archiv };
+      if (a.zustand === 'fehler') return { ...zelle, klasse: 'weg', text: 'Fehler beim Start' };
+      if (a.zustand === 'abgeschaltet') return { ...zelle, klasse: 'leer', text: 'abgeschaltet' };
+      if (a.zustand === 'startet') return { ...zelle, klasse: 'knapp', text: 'startet …' };
+      if (a.zustand === 'live') return { ...zelle, klasse: 'knapp', text: 'Live-Modus' };
+      if (istZentrale) {
+        const zl = hilfe.zentraleLokal;
+        const gleich = zl && zl.version === a.version;
+        return { ...zelle, klasse: gleich ? 'halt' : 'knapp', text: gleich ? 'läuft, aktuell' : `läuft${zl ? `, Basiskit ${zl.version} verfügbar` : ''}` };
+      }
+      if (!a.commit) return { ...zelle, klasse: 'knapp', text: 'läuft, ohne Kennung', ohneKennung: true };
+      const v = p ? hilfe.vergleich(p, a.commit) : 'unbekannt';
+      if (v === 'gleich') return { ...zelle, klasse: 'halt', text: 'läuft, wie Lokal' };
+      if (v === 'aehnlich') return { ...zelle, klasse: 'knapp', text: 'läuft, Lokal hat Änderungen' };
+      if (v === 'aelter') {
+        const n = hilfe.abstand(p, a.commit);
+        return { ...zelle, klasse: 'knapp', text: `läuft, ${n === null ? 'älter' : `${n} ${n === 1 ? 'Stand' : 'Stände'} älter`}` };
+      }
+      if (v === 'neuer') return { ...zelle, klasse: 'knapp', text: 'läuft, neuer als Lokal' };
+      if (v === 'anders') return { ...zelle, klasse: 'knapp', text: 'läuft, anderer Zweig' };
+      return { ...zelle, klasse: 'knapp', text: 'läuft, Stand nicht im Repo' };
+    });
+
+    // Knöpfe zwischen den Spalten
+    const uebergaenge = [];
+    for (let i = 0; i + 1 < zellen.length; i++) {
+      const l = zellen[i];
+      const r = zellen[i + 1];
+      const lSp = spalten[i];
+      const rSp = spalten[i + 1];
+      const u = { von: l.stufe, nach: r.stufe, weiter: null, holen: null, gleich: false, gesperrt: null };
+      if (l.da && r.da && (istZentrale ? l.version === r.version : derselbe(l, r) || (l.stufe === 'lokal' && r.klasse === 'halt'))) u.gleich = true;
+      if (!rSp.erreichbar || (lSp.stufe !== 'lokal' && !lSp.erreichbar)) { uebergaenge.push(u); continue; }
+      if (rSp.stufeFalsch) { u.gesperrt = `Server meldet Stufe „${rSp.stufeFalsch}"`; uebergaenge.push(u); continue; }
+      if (istZentrale) {
+        // Basiskit kommt immer aus der Erweiterung, in jede Stufe
+        if (l.stufe === 'lokal' && l.da && !u.gleich) u.weiter = `Basiskit ${l.version} → ${rSp.name}`;
+      } else if (l.da && !u.gleich) {
+        if (r.stufe === 'produktion' && l.stufe === 'lokal') u.gesperrt = 'In die Produktion nur aus dem Test';
+        else if (r.stufe === 'produktion' && l.zustand !== 'laeuft') u.gesperrt = `→ ${rSp.name} erst, wenn es in ${lSp.name} läuft`;
+        else u.weiter = `→ ${rSp.name}`;
+      }
+      if (!istZentrale && l.stufe !== 'lokal' && r.da && !u.gleich && r.zustand === 'laeuft') u.holen = `← aus ${rSp.name}`;
+      uebergaenge.push(u);
+    }
+    // Basiskit auch dort anbieten, wo die Nachbarspalte schon gleich ist (z. B. Lokal = Test, Produktion älter)
+    if (istZentrale && zellen[0].da) {
+      for (let i = 1; i < uebergaenge.length; i++) {
+        const r = zellen[i + 1];
+        if (!uebergaenge[i].weiter && spalten[i + 1].erreichbar && (!r.da || r.version !== zellen[0].version)) {
+          uebergaenge[i].weiter = `Basiskit ${zellen[0].version} → ${spalten[i + 1].name}`;
+        }
+      }
+    }
+    // „hier": in mindestens einer Stufe dieser Umgebung installiert (oder im Archiv) – sonst nur auf dieser Maschine
+    const hier = istZentrale || zellen.some((c) => c.stufe !== 'lokal' && (c.da || (c.archiv && c.archiv.length)));
+    return { name, zentrale: istZentrale, hier, titel: istZentrale ? 'Zentrale' : name, untertitel: istZentrale ? 'Basiskit' : (p ? '' : 'nur am Server'), zellen, uebergaenge };
+  }
+}
+
+function esc(t) {
+  return String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function uhr(ms) {
+  if (!ms) return '';
+  const d = new Date(ms);
+  return d.toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+function datum(ms) {
+  if (!ms) return '';
+  const d = new Date(ms);
+  return d.toLocaleDateString('de-AT', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' });
+}
+
+/**
+ * Die ganze Seite. `zustand`: { kunden: [namen], aktiv, modell | null, laeuft: text | null,
+ * meldungen: [{art, text}], laedt: bool }.
+ */
+function html(zustand, { nonce = '', csp = '' } = {}) {
+  const m = zustand.modell;
+  const kopf = `<div class="kopf"><h1>Addon-Umgebungen</h1>
+    <div class="kunden">${zustand.kunden.map((k) => `<button class="kunde${k === zustand.aktiv ? ' an' : ''}" data-tun="kunde" data-kunde="${esc(k)}">${esc(k)}</button>`).join('')}
+      <button class="kunde neu" data-tun="eintragen">+ Umgebung</button></div>
+    <span class="geprueft">${zustand.laedt ? '<span class="dreher"></span> prüfe die Server …' : m ? `live geprüft <b>${uhr(Math.max(...m.spalten.map((x) => x.geprueft || 0)))}</b> · ${m.spalten.filter((x) => x.stufe !== 'lokal' && x.erreichbar).length} von ${m.spalten.length - 1} Servern erreichbar` : ''}
+      <button class="still" data-tun="neu" title="Neu prüfen" ${zustand.laedt || zustand.laeuft ? 'disabled' : ''}>↻ Neu prüfen</button></span></div>`;
+  const leer = !zustand.kunden.length
+    ? `<div class="leer-hinweis"><p>Noch keine Umgebung eingetragen.</p><p>Eine Umgebung ist ein Kunde mit seinen Servern (Test, Produktion, auf Wunsch Entwicklung). Die Erweiterung zeigt, was dort läuft, und bringt Pakete hin – sie stellt an den Servern sonst nichts um.</p><button class="haupt" data-tun="eintragen">Umgebung eintragen</button></div>` : '';
+  const laeuft = zustand.laeuft ? `<div class="laeuft"><span class="dreher"></span>${esc(zustand.laeuft)}</div>` : '';
+  const meldungen = (zustand.meldungen || []).map((x) => `<div class="meldung ${esc(x.art)}">${esc(x.text)}</div>`).join('');
+  let tabelle = '';
+  if (m) {
+    const kopfzeile = `<tr><th>Addon</th>${m.spalten.map((sp, i) => `${i ? '<th class="zw"></th>' : ''}<th class="${sp.erreichbar ? '' : 'aus'}">${esc(sp.name)}<span class="ort">${esc(sp.ort)}</span>${sp.kieselstein ? `<span class="ort">Kieselstein ${esc(sp.kieselstein)}</span>` : ''}${sp.fehler ? `<span class="ort warn">${esc(sp.fehler)}</span>` : ''}${sp.stufeFalsch ? `<span class="ort warn">meldet Stufe „${esc(sp.stufeFalsch)}"</span>` : ''}</th>`).join('')}</tr>`;
+    const reihe = (z) => `<tr class="${z.zentrale ? 'zentrale' : ''}"><td class="name">${esc(z.titel)}${z.untertitel ? `<small>${esc(z.untertitel)}</small>` : ''}</td>${z.zellen.map((c, i) => {
+      const u = i ? z.uebergaenge[i - 1] : null;
+      const zw = u ? `<td class="zw">${u.gleich ? '<span class="gleich" title="gleicher Stand">=</span>' : ''}${u.weiter ? `<button class="haupt klein" data-tun="weiter" data-addon="${esc(z.name)}" data-von="${u.von}" data-nach="${u.nach}" ${zustand.laeuft ? 'disabled' : ''}>${esc(u.weiter)}</button>` : ''}${u.holen ? `<button class="still klein" data-tun="holen" data-addon="${esc(z.name)}" data-von="${u.nach}" data-nach="${u.von}" ${zustand.laeuft ? 'disabled' : ''}>${esc(u.holen)}</button>` : ''}${u.gesperrt ? `<span class="gesperrt">${esc(u.gesperrt)}</span>` : ''}</td>` : '';
+      const kennung = c.commit ? `<span class="c">${esc(c.commit)}</span>` : c.sha ? `<span class="c" title="Prüfsumme – das Paket trägt keinen Commit">#${esc(c.sha.slice(0, 7))}</span>` : '';
+      const wahl = c.stufe !== 'lokal' && m.spalten.find((x) => x.stufe === c.stufe)?.erreichbar && !z.zentrale;
+      return `${zw}<td class="zelle${wahl ? ' wahl' : ''}" ${wahl ? `data-tun="version" data-addon="${esc(z.name)}" data-stufe="${c.stufe}" title="Version wählen …"` : ''}>
+        <div class="zeile1"><span class="p ${c.klasse}"></span>${c.version ? `<span class="v">${esc(c.version)}</span>` : ''}${kennung}</div>
+        <div class="t">${esc(c.text)}${c.zeit ? ` · seit ${datum(c.zeit)}` : ''}</div>${c.hinweis ? `<div class="t hinweis">${esc(c.hinweis)}</div>` : ''}${c.archiv && c.archiv.length ? `<div class="t">${c.archiv.length} im Archiv</div>` : ''}</td>`;
+    }).join('')}</tr>`;
+    const hier = m.zeilen.filter((z) => z.hier);
+    const sonst = m.zeilen.filter((z) => !z.hier);
+    const weitere = sonst.length ? `<details class="weitere"><summary>${sonst.length} weitere ${sonst.length === 1 ? 'Addon' : 'Addons'} auf dieser Maschine, bei ${esc(m.kunde)} nicht installiert</summary>
+      <table>${kopfzeile}${sonst.map(reihe).join('')}</table></details>` : '';
+    tabelle = `<table>${kopfzeile}${hier.map(reihe).join('')}</table>${weitere}
+      <div class="legende"><span><i class="p halt"></i>gleicher Stand wie Lokal</span><span><i class="p knapp"></i>anderer Stand, startet oder ohne Kennung</span><span><i class="p weg"></i>Fehler oder nicht erreichbar</span><span><i class="p leer"></i>nicht installiert</span></div>
+      <p class="notiz"><b>→</b> bringt den Stand von links nach rechts; das laufende Paket kommt vorher ins Archiv am Server. <b>←</b> holt ein Paket von rechts zurück, etwa um einen Produktionsstand im Test nachzustellen. Ein Klick auf eine Zelle wählt eine bestimmte Version: ein Commit aus dem Projekt, ein Paket aus dem Archiv oder aus einer anderen Stufe. In die Produktion kommt nur, was im Test läuft.${m.ausServerliste ? ' <b>Diese Umgebung ist die bisherige Serverliste</b> – „+ Umgebung" legt sie mit Kundennamen an.' : ''}</p>`;
+  }
+  return `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${csp} 'unsafe-inline'; script-src 'nonce-${nonce}';">
+<style>
+body{font-family:var(--vscode-font-family);font-size:var(--vscode-font-size);color:var(--vscode-foreground);padding:14px 22px}
+h1{font-size:1.5em;font-weight:600;margin:0}
+.kopf{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:14px}
+.kunden{display:flex;gap:6px;flex-wrap:wrap}
+button{font:inherit;cursor:pointer;border:1px solid var(--vscode-button-border,transparent);border-radius:3px;padding:4px 10px}
+button:disabled{opacity:.5;cursor:default}
+.kunde{background:var(--vscode-button-secondaryBackground);color:var(--vscode-button-secondaryForeground)}
+.kunde.an{background:var(--vscode-button-background);color:var(--vscode-button-foreground)}
+.kunde.neu{background:transparent;color:var(--vscode-textLink-foreground)}
+.haupt{background:var(--vscode-button-background);color:var(--vscode-button-foreground)}
+.still{background:var(--vscode-button-secondaryBackground);color:var(--vscode-button-secondaryForeground)}
+.klein{font-size:.88em;padding:3px 8px;white-space:nowrap;display:block;margin:2px auto}
+.geprueft{margin-left:auto;color:var(--vscode-descriptionForeground);display:flex;gap:10px;align-items:center}
+.geprueft b{color:var(--vscode-foreground)}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-weight:600;padding:8px 10px;border-bottom:1px solid var(--vscode-panel-border);vertical-align:bottom}
+th.aus{color:var(--vscode-errorForeground)}
+.ort{display:block;font-weight:400;font-size:.85em;color:var(--vscode-descriptionForeground)}
+.ort.warn{color:var(--vscode-errorForeground)}
+td{padding:8px 10px;border-bottom:1px solid var(--vscode-panel-border);vertical-align:middle}
+td.name{font-weight:600;width:170px}
+td.name small{display:block;font-weight:400;color:var(--vscode-descriptionForeground)}
+tr.zentrale td{background:var(--vscode-editor-inactiveSelectionBackground)}
+td.zw{width:150px;text-align:center}
+td.zelle.wahl{cursor:pointer}
+td.zelle.wahl:hover{background:var(--vscode-list-hoverBackground)}
+.zeile1{display:flex;align-items:center;gap:8px}
+.v{font-weight:600;font-variant-numeric:tabular-nums}
+.c{font-family:var(--vscode-editor-font-family);font-size:.9em;color:var(--vscode-descriptionForeground)}
+.t{font-size:.88em;color:var(--vscode-descriptionForeground);margin-top:2px}
+.t.hinweis{color:var(--vscode-editorWarning-foreground)}
+.p{width:9px;height:9px;border-radius:50%;display:inline-block;flex:none}
+.halt{background:var(--vscode-testing-iconPassed,#1F9D55)}
+.knapp{background:var(--vscode-editorWarning-foreground,#E39A00)}
+.weg{background:var(--vscode-errorForeground,#E0433E)}
+.leer{background:var(--vscode-disabledForeground,#888);opacity:.5}
+.gleich{color:var(--vscode-descriptionForeground);font-size:1.1em}
+.gesperrt{display:block;font-size:.8em;color:var(--vscode-descriptionForeground)}
+.legende{display:flex;gap:18px;margin:12px 0 6px;color:var(--vscode-descriptionForeground);font-size:.9em}
+.legende span{display:flex;gap:6px;align-items:center}
+.notiz{color:var(--vscode-descriptionForeground);font-size:.9em;max-width:900px;line-height:1.5}
+.laeuft{padding:8px 12px;margin-bottom:10px;background:var(--vscode-editor-inactiveSelectionBackground);display:flex;gap:10px;align-items:center}
+.meldung{padding:8px 12px;margin-bottom:8px;border-left:3px solid var(--vscode-testing-iconPassed,#1F9D55);background:var(--vscode-editor-inactiveSelectionBackground);white-space:pre-wrap}
+.meldung.fehler{border-color:var(--vscode-errorForeground)}
+.dreher{width:12px;height:12px;border:2px solid var(--vscode-descriptionForeground);border-top-color:transparent;border-radius:50%;display:inline-block;animation:d .8s linear infinite}
+@keyframes d{to{transform:rotate(360deg)}}
+.leer-hinweis{max-width:640px;line-height:1.5}
+details.weitere{margin-top:14px}
+details.weitere summary{cursor:pointer;color:var(--vscode-descriptionForeground);padding:6px 0}
+</style></head><body>${kopf}${laeuft}${meldungen}${leer}${tabelle}
+<script nonce="${nonce}">
+const vs = typeof acquireVsCodeApi === 'function' ? acquireVsCodeApi() : { postMessage: (m) => console.log('nachricht', JSON.stringify(m)) };
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-tun]');
+  if (!el || el.disabled) return;
+  vs.postMessage({ ...el.dataset });
+});
+</script></body></html>`;
+}
+
+module.exports = { modell, html, archivVon, derselbe };
