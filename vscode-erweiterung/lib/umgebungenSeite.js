@@ -132,7 +132,7 @@ function modell(umgebung, zustaende, projekte, hilfe) {
     if (istToolbox && zellen[0].da) {
       for (let i = 1; i < uebergaenge.length; i++) {
         const r = zellen[i + 1];
-        if (!uebergaenge[i].weiter && spalten[i + 1].erreichbar && (!r.da || r.version !== zellen[0].version)) {
+        if (!uebergaenge[i].weiter && spalten[i + 1].erreichbar && !spalten[i + 1].alt && !spalten[i + 1].stufeFalsch && (!r.da || r.version !== zellen[0].version)) {
           uebergaenge[i].weiter = `Basiskit ${zellen[0].version} → ${spalten[i + 1].name}`;
         }
       }

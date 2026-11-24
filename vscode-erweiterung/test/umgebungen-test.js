@@ -115,4 +115,14 @@ fall('Seite rendert ohne Umgebung und mit Umgebung', () => {
   assert.ok(!/undefined/.test(h.replace(/acquireVsCodeApi === 'function'/, '')));
 });
 
+fall('noch nicht umgezogener Server: auch das Basiskit wird nicht angeboten', () => {
+  const z = new Map([
+    ['test', { ...zustand({ toolbox: { name: 'toolbox', zustand: 'laeuft', version: '0.3.0' } }), stufe: 'test' }],
+    ['produktion', { ...zustand({ toolbox: { name: 'toolbox', zustand: 'laeuft', version: '0.2.9' } }), stufe: 'produktion', alt: true }]]);
+  const m = seite.modell(umgebung, z, [], { ...hilfe('gleich'), zentraleLokal: { version: '0.3.0' } });
+  const r = m.zeilen[0];
+  assert.equal(r.uebergaenge[1].weiter, null);
+  assert.match(r.uebergaenge[1].gesperrt, /umziehen/);
+});
+
 console.log(`${n} Fälle grün`);

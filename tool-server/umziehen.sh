@@ -3,6 +3,7 @@
 #
 #   umziehen.sh <kieselstein-ordner> --tools <ordner mit neu gebauten Tool-WARs>
 #   umziehen.sh <kieselstein-ordner> --zurueck
+#   --nicht-starten   nach dem Umzug nicht starten (z. B. Entwicklung, die gerade nicht läuft)
 #
 # Ablauf: Server anhalten · Sicherung (Einstellungen, Pakete, Skripte) als tar neben dem
 # Kieselstein-Ordner · addons/ → tools/ · Einstellungen umbenennen · Basiskit 0.3 einrichten
@@ -16,11 +17,12 @@ set -euo pipefail
 HIER=$(cd "$(dirname "$0")" && pwd)
 KS=${1:?Aufruf: umziehen.sh <kieselstein-ordner> --tools <ordner> | --zurueck}
 shift
-NEU="" ZURUECK=""
+NEU="" ZURUECK="" STARTEN=1
 while [ $# -gt 0 ]; do
   case "$1" in
     --tools) NEU=$(cd "$2" && pwd); shift 2 ;;
     --zurueck) ZURUECK=1; shift ;;
+    --nicht-starten) STARTEN=""; shift ;;
     *) echo "Unbekannte Angabe: $1" >&2; exit 2 ;;
   esac
 done
@@ -38,7 +40,7 @@ if [ -n "$ZURUECK" ]; then
   bash "$TOOLS/stopp.sh" >/dev/null 2>&1 || true
   mv "$TOOLS" "$ALT"
   # Einstellungen, Pakete und Skripte wie vor dem Umzug; neue Dateien des Umzugs entfernen
-  rm -rf "$ALT/deployments" "$ALT/config"
+  rm -rf "$ALT/deployments" "$ALT/config" "$ALT"/mitglieder/*/deployments "$ALT"/mitglieder/*/config
   rm -f "$ALT"/*.sh "$ALT/server/standalone/configuration/tool-standalone.xml"
   tar -xzf "$SICH" -C "$KS"
   echo "Zurückgesetzt aus $SICH. Starten: bash $ALT/start.sh --hintergrund"
@@ -56,12 +58,13 @@ STUFE=$(sed -n 's/^STUFE=//p' "$ALT/config/addon-server.conf" 2>/dev/null | tail
 [ -n "$STUFE" ] || fehler "Keine Stufe in $ALT/config/addon-server.conf."
 echo "Stufe: $STUFE · Basiskit bisher $(cat "$ALT/config/basiskit-version" 2>/dev/null || echo ?) → $(cat "$HIER/VERSION")"
 fehlt=""
-for w in "$ALT"/deployments/*.war; do
+# Auf einem Entwicklungsserver hat jedes Mitglied eigene Pakete (mitglieder/<id>/deployments)
+for w in "$ALT"/deployments/*.war "$ALT"/mitglieder/*/deployments/*.war; do
   [ -e "$w" ] || continue
   n=$(basename "$w")
   [ "$n" = "zentrale.war" ] && continue
   if [ -d "$w" ]; then fehlt+=" $n(Live-Modus)"; continue; fi
-  [ -f "$NEU/$n" ] || fehlt+=" $n"
+  [ -f "$NEU/$n" ] || fehlt+=" $(basename "$(dirname "$(dirname "$w")")")/$n"
 done
 [ -z "$fehlt" ] || fehler "Für diese installierten Tools fehlt der Neubau in $NEU:$fehlt"
 for w in "$NEU"/*.war; do
@@ -80,7 +83,8 @@ ZEIT=$(date +%Y%m%d-%H%M%S)
 SICH="$KS/tools-umzug-sicherung-$ZEIT.tar.gz"
 echo "Sicherung: $SICH"
 ( cd "$KS" && tar -czf "$SICH" addons/config addons/deployments addons/start.sh addons/stopp.sh addons/status.sh \
-    $( [ -f addons/mitglied.sh ] && echo addons/mitglied.sh ) $( [ -d addons/mitglieder ] && echo addons/mitglieder ) )
+    $( [ -f addons/mitglied.sh ] && echo addons/mitglied.sh ) \
+    $( for m in addons/mitglieder/*/; do [ -d "$m" ] && echo "${m}config ${m}deployments ${m}mitglied.conf"; done ) 2>/dev/null )
 
 mv "$ALT" "$TOOLS"
 C="$TOOLS/config"
@@ -92,27 +96,43 @@ rm -f "$TOOLS/server/standalone/configuration/addon-standalone.xml"
 # alte Toolbox und alte Skripte weg; einrichten.sh setzt die neuen
 mv "$TOOLS/deployments/zentrale.war" "$TOOLS/archiv/zentrale-vor-umzug-$ZEIT.war" 2>/dev/null || true
 rm -f "$TOOLS"/deployments/zentrale.war.* "$TOOLS"/{start,stopp,status,mitglied}.sh
+for m in "$TOOLS"/mitglieder/*/; do
+  [ -d "$m" ] || continue
+  # die Toolbox kopiert start.sh je Mitglied selbst hinein; die alte Zentrale darf dort nicht mehr liegen
+  rm -f "$m"deployments/zentrale.war "$m"deployments/zentrale.war.*
+  [ -f "$m/config/addon-server.conf" ] && mv "$m/config/addon-server.conf" "$m/config/tool-server.conf"
+  [ -f "$m/config/zentrale.properties" ] && mv "$m/config/zentrale.properties" "$m/config/toolbox.properties"
+done
 
 echo "Basiskit $(cat "$HIER/VERSION") einrichten …"
 bash "$HIER/einrichten.sh" "$KS" --stufe "$STUFE" | sed 's/^OK/  eingerichtet:/'
 
 for w in "$NEU"/*.war; do
   n=$(basename "$w")
-  [ -f "$TOOLS/deployments/$n" ] || { echo "  $n war hier nicht installiert – übersprungen"; continue; }
-  cp "$TOOLS/deployments/$n" "$TOOLS/archiv/$n.vor-umzug-$ZEIT"
-  cp "$w" "$TOOLS/deployments/.$n.neu"
-  rm -f "$TOOLS/deployments/$n".{deployed,failed,undeployed,skipdeploy,dodeploy}
-  mv "$TOOLS/deployments/.$n.neu" "$TOOLS/deployments/$n"
-  touch "$TOOLS/deployments/$n.dodeploy"
-  echo "  $n ersetzt (altes im Archiv)"
+  gesetzt=0
+  for d in "$TOOLS/deployments" "$TOOLS"/mitglieder/*/deployments; do
+    [ -f "$d/$n" ] || continue
+    gesetzt=1
+    wo=$([ "$d" = "$TOOLS/deployments" ] && echo "" || echo "-$(basename "$(dirname "$d")")")
+    cp "$d/$n" "$TOOLS/archiv/$n$wo.vor-umzug-$ZEIT"
+    cp "$w" "$d/.$n.neu"
+    rm -f "$d/$n".{deployed,failed,undeployed,skipdeploy,dodeploy}
+    mv "$d/.$n.neu" "$d/$n"
+    touch "$d/$n.dodeploy"
+    echo "  $n${wo:+ (Mitglied ${wo#-})} ersetzt (altes im Archiv)"
+  done
+  [ "$gesetzt" = 1 ] || echo "  $n war hier nicht installiert – übersprungen"
 done
 
+if [ -z "$STARTEN" ]; then echo "OK umgezogen (nicht gestartet): $TOOLS, Sicherung $SICH"; exit 0; fi
 echo "Tool-Server starten …"
 bash "$TOOLS/start.sh" --hintergrund >/dev/null 2>&1 || true
 for i in $(seq 1 120); do
   sleep 2
   offen=0; kaputt=""
-  for w in "$TOOLS"/deployments/*.war; do
+  MIT=$(sed -n 's/^MITGLIED=//p' "$TOOLS/config/tool-server.conf" | tail -1)
+  D="$TOOLS/deployments"; [ -n "$MIT" ] && [ -d "$TOOLS/mitglieder/$MIT/deployments" ] && D="$TOOLS/mitglieder/$MIT/deployments"
+  for w in "$D"/*.war; do
     [ -e "$w" ] || continue
     [ -e "$w.failed" ] && kaputt+=" $(basename "$w")"
     [ -e "$w.deployed" ] || offen=1
