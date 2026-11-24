@@ -4,7 +4,7 @@
                 xmlns:ui="http://xmlns.jcp.org/jsf/facelets"
                 xmlns:p="http://primefaces.org/ui"
                 template="/basiskit/rahmen.xhtml">
-    <ui:param name="titel" value="Tools"/>
+    <ui:param name="titel" value="Toolbox"/>
     <ui:define name="metadaten">
         <f:metadata>
             <f:viewParam name="zurueck" value="#{anmeldung.zurueck}"/>
@@ -39,7 +39,7 @@
 
         <ui:fragment rendered="#{sitzung.angemeldet}">
             <div class="ks-inhalt">
-                <h1 class="ks-h1">Tools</h1>
+                <h1 class="ks-h1">Toolbox</h1>
                 <p class="ks-unterzeile">#{startseite.mandantName} – installiert in diesem Tool-Server</p>
 
                 <div class="ks-kacheln">
