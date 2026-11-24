@@ -48,11 +48,13 @@
       { "command": "kieselsteinAddon.oeffnen", "title": "Addon im Browser öffnen", "category": "Kieselstein" },
       { "command": "kieselsteinAddon.fassade", "title": "Fassade nachschlagen", "category": "Kieselstein" },
       { "command": "kieselsteinAddon.updatePruefen", "title": "Nach einer neueren Fassung suchen", "category": "Kieselstein" },
-      { "command": "kieselsteinAddon.umgebungen", "title": "Addon-Umgebungen", "category": "Kieselstein", "icon": "$(server-environment)" }
+      { "command": "kieselsteinAddon.umgebungen", "title": "Addon-Umgebungen", "category": "Kieselstein", "icon": "$(server-environment)" },
+      { "command": "kieselsteinAddon.umgebungWaehlen", "title": "Umgebung wählen …", "category": "Kieselstein", "icon": "$(arrow-swap)" }
     ],
     "menus": {
       "view/title": [
         { "command": "kieselsteinAddon.umgebungen", "when": "view == kieselsteinAddon.server", "group": "navigation@0" },
+        { "command": "kieselsteinAddon.umgebungWaehlen", "when": "view == kieselsteinAddon.server", "group": "navigation@0" },
         { "command": "kieselsteinAddon.serverEintragen", "when": "view == kieselsteinAddon.server", "group": "navigation@1" },
         { "command": "kieselsteinAddon.anlegen", "when": "view == kieselsteinAddon.server", "group": "navigation@2" },
         { "command": "kieselsteinAddon.liveStarten", "when": "view == kieselsteinAddon.server", "group": "navigation@2" },

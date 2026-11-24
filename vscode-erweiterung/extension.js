@@ -24,6 +24,7 @@ let ausgabe;
 let leiste;
 let ansicht;
 let kontext;
+let baum;
 
 // --- Einstellungen -----------------------------------------------------------
 
@@ -36,11 +37,35 @@ function einstellung(schluessel) {
   return typeof wert === 'string' ? wert.replace(/^~(?=\/|$)/, require('node:os').homedir()) : wert;
 }
 
+/**
+ * Die Umgebung, mit der die Erweiterung gerade arbeitet (Seitenleiste, Statusleiste, „in die erste Stufe laden").
+ * Gewählt in der Übersicht „Addon-Umgebungen" oder mit „Umgebung wählen"; gilt in jedem Fenster.
+ * Ohne Wahl gilt die eigene Serverliste wie bisher.
+ */
+function aktiveUmgebung() {
+  const name = kontext?.globalState.get('kieselsteinAddon.aktiveUmgebung');
+  if (!name) return null;
+  return (konfig().get('umgebungen') || []).find((x) => x && x.kunde === name && Array.isArray(x.server)) || null;
+}
+
+/** Die eigene Serverliste aus den Einstellungen, ohne Umgebung. */
+function eigeneServer() {
+  return (konfig().get('server') || []).filter((x) => x && s.STUFEN.includes(x.stufe) && x.kieselstein);
+}
+
 function serverListe() {
+  const u = aktiveUmgebung();
+  if (u) return u.server.filter((x) => x && s.STUFEN.includes(x.stufe) && x.kieselstein);
   return (konfig().get('server') || []).filter((x) => x && s.STUFEN.includes(x.stufe) && x.kieselstein);
 }
 
 async function serverSpeichern(liste) {
+  const u = aktiveUmgebung();
+  if (u) {
+    const alle = (konfig().get('umgebungen') || []).map((x) => (x.kunde === u.kunde ? { ...x, server: liste } : x));
+    await konfig().update('umgebungen', alle, vscode.ConfigurationTarget.Global);
+    return;
+  }
   const ziel = vscode.workspace.workspaceFolders?.length ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
   await konfig().update('server', liste, ziel);
 }
@@ -673,7 +698,28 @@ function fehler(e) {
   vscode.window.showErrorMessage(e.message.split('\n')[0]);
 }
 
+async function umgebungWaehlen(name) {
+  const liste = (konfig().get('umgebungen') || []).filter((x) => x && x.kunde);
+  if (name === undefined) {
+    const w = await vscode.window.showQuickPick([
+      ...liste.map((x) => ({ label: x.kunde, description: (x.server || []).map((v) => `${s.STUFEN_NAME[v.stufe] || v.stufe}: ${v.ssh || 'diese Maschine'}`).join(' · '), name: x.kunde })),
+      { label: 'Eigene Serverliste', description: 'ohne Umgebung, wie bisher', name: null },
+    ], { title: 'Mit welcher Umgebung arbeiten?' });
+    if (!w) return;
+    name = w.name;
+  }
+  await kontext.globalState.update('kieselsteinAddon.aktiveUmgebung', name || undefined);
+  if (baum) baum.description = name || '';
+  ansicht.neuLaden();
+  await aktualisieren();
+}
+
+let abfrage = 0;
+
 async function aktualisieren() {
+  // Nur die jüngste Abfrage darf die Leiste schreiben – sonst überschreibt eine langsame
+  // Antwort der vorigen Umgebung die der gerade gewählten.
+  const nr = ++abfrage;
   const erste = s.ersteStufe(serverListe());
   if (!erste) {
     leiste.text = '$(server) Kieselstein: Server eintragen';
@@ -681,10 +727,12 @@ async function aktualisieren() {
     return;
   }
   const st = await s.stand(erste);
+  if (nr !== abfrage) return;
   const laeuft = (st.addons || []).filter((a) => a.zustand === 'läuft').length;
-  leiste.text = `$(server) ${s.STUFEN_NAME[erste.stufe]} · ${st.installiert ? `${laeuft}/${st.addons.length} Addons` : 'Zentrale fehlt'}`;
+  const u = aktiveUmgebung();
+  leiste.text = `$(server) ${u ? `${u.kunde} · ` : ''}${s.STUFEN_NAME[erste.stufe]} · ${st.installiert ? `${laeuft}/${st.addons.length} Addons` : 'Zentrale fehlt'}`;
   leiste.tooltip = `Addons werden nach ${s.STUFEN_NAME[erste.stufe]} geladen (${erste.adresse})`;
-  leiste.command = 'kieselsteinAddon.zentraleOeffnen';
+  leiste.command = 'kieselsteinAddon.umgebungWaehlen';
 }
 
 function activate(k) {
@@ -696,11 +744,16 @@ function activate(k) {
   liveLeiste = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 49);
   liveLeiste.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');
   k.subscriptions.push(liveLeiste, { dispose: () => liveBeobachter?.dispose() });
-  k.subscriptions.push(vscode.window.registerTreeDataProvider('kieselsteinAddon.server', ansicht));
+  baum = vscode.window.createTreeView('kieselsteinAddon.server', { treeDataProvider: ansicht });
+  baum.description = aktiveUmgebung()?.kunde || '';
+  baum.onDidChangeVisibility((e) => { if (e.visible) ansicht.neuLaden(); });
+  k.subscriptions.push(baum);
   aktualisieren().catch(() => {});
   const takt = setInterval(() => aktualisieren().catch(() => {}), 15000);
   const umgebungen = new UmgebungenPanel(k, {
-    ausgabe, konfig, serverListe,
+    ausgabe, konfig, serverListe: eigeneServer,
+    aktiv: () => aktiveUmgebung()?.kunde || null,
+    aktivSetzen: (name) => umgebungWaehlen(name),
     // im Basiskit-Repo selbst: das frisch gebaute Paket aus build/paket
     basiskitWurzel: () => (vscode.workspace.workspaceFolders || []).map((x) => x.uri.fsPath)
       .find((o) => require('node:fs').existsSync(path.join(o, 'zentrale'))) || null,
@@ -727,6 +780,7 @@ function activate(k) {
     'kieselsteinAddon.bibliothekenHolen': bibliothekenHolen,
     'kieselsteinAddon.basisAktualisieren': basisAktualisieren,
     'kieselsteinAddon.umgebungen': () => umgebungen.oeffnen(),
+    'kieselsteinAddon.umgebungWaehlen': () => umgebungWaehlen(),
   };
   for (const [id, f] of Object.entries(befehle)) k.subscriptions.push(vscode.commands.registerCommand(id, f));
   k.subscriptions.push(ausgabe, leiste, { dispose: () => clearInterval(takt) },

@@ -50,6 +50,8 @@ class UmgebungenPanel {
       this.panel.webview.onDidReceiveMessage((m) => this.nachricht(m).catch((e) => this.fehler(e)));
     }
     const liste = this.umgebungen();
+    const gewaehlt = this.h.aktiv ? this.h.aktiv() : null;
+    if (gewaehlt && liste.some((x) => x.kunde === gewaehlt)) this.aktiv = gewaehlt;
     if (!this.aktiv || !liste.some((x) => x.kunde === this.aktiv)) this.aktiv = liste[0]?.kunde || null;
     this.zeichnen();
     if (this.aktiv) this.pruefen().catch((e) => this.fehler(e));
@@ -111,6 +113,8 @@ class UmgebungenPanel {
         this.aktiv = m.kunde;
         this.meldungen = [];
         this.zeichnen();
+        // dieselbe Umgebung auch für Seitenleiste und Statusleiste
+        if (this.h.aktivSetzen && this.umgebung() && !this.umgebung().ausServerliste) await this.h.aktivSetzen(m.kunde);
         if (!this.zustaende.has(m.kunde)) await this.pruefen();
         return;
       case 'neu':
@@ -268,6 +272,7 @@ class UmgebungenPanel {
     const alt = (this.h.konfig().get('umgebungen') || []).filter((x) => x.kunde !== kunde);
     await this.h.konfig().update('umgebungen', [...alt, { kunde, server }], vscode.ConfigurationTarget.Global);
     this.aktiv = kunde;
+    if (this.h.aktivSetzen) await this.h.aktivSetzen(kunde);
     this.melde('ok', `Umgebung ${kunde} eingetragen (${server.map((x) => s.STUFEN_NAME[x.stufe]).join(', ')}). Bearbeiten: Einstellungen → kieselsteinAddon.umgebungen.`);
     await this.pruefen();
   }
