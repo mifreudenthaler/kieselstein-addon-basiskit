@@ -17,6 +17,9 @@ subprojects {
     version = '0.1.0'
     repositories { mavenCentral() }
     java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }
+    // Bytecode für Java 11: Der Addon-Server läuft mit dem Java seines Kieselstein –
+    // 1.1.x mit Java 11, 2.x mit Java 21. Java 11 prüft auch, dass nur dessen API benutzt wird.
+    tasks.withType(JavaCompile).configureEach { options.release = 11 }
     tasks.withType(JavaCompile).configureEach {
         options.encoding = 'UTF-8'
         options.compilerArgs += ['-proc:none']

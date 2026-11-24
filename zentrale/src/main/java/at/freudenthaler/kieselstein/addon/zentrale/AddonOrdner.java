@@ -12,7 +12,6 @@ import java.security.MessageDigest;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Properties;
 import java.util.stream.Collectors;
@@ -202,7 +201,7 @@ final class AddonOrdner {
             while ((n = in.read(puffer)) > 0) {
                 md.update(puffer, 0, n);
             }
-            return HexFormat.of().formatHex(md.digest());
+            return AddonOrdner.hex(md.digest());
         } catch (java.security.NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
@@ -282,5 +281,14 @@ final class AddonOrdner {
         } catch (IOException e) {
             return List.of();
         }
+    }
+
+    /** Bytes als Kleinbuchstaben-Hex (wie HexFormat, das es erst ab Java 17 gibt). */
+    static String hex(byte[] b) {
+        StringBuilder s = new StringBuilder(b.length * 2);
+        for (byte x : b) {
+            s.append(Character.forDigit((x >> 4) & 0xf, 16)).append(Character.forDigit(x & 0xf, 16));
+        }
+        return s.toString();
     }
 }

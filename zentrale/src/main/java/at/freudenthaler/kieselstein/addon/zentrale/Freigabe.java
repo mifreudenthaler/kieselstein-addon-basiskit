@@ -10,7 +10,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.time.Duration;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -87,7 +86,7 @@ final class Freigabe {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(schluessel, "HmacSHA256"));
-            return HexFormat.of().formatHex(mac.doFinal(String.join("|", teile).getBytes(StandardCharsets.UTF_8)));
+            return AddonOrdner.hex(mac.doFinal(String.join("|", teile).getBytes(StandardCharsets.UTF_8)));
         } catch (java.security.GeneralSecurityException e) {
             throw new IllegalStateException(e);
         }

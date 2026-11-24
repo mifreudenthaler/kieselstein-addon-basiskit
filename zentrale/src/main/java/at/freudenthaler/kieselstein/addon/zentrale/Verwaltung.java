@@ -115,7 +115,37 @@ public class Verwaltung implements Serializable {
 
     private void neuLaden() {
         zeilen = null;
+        pakete = null;
         produktion = null;
+    }
+
+    // --- Pakete (addons/pakete) ------------------------------------------
+
+    private List<PaketZeile> pakete;
+
+    public List<PaketZeile> getPakete() {
+        if (pakete == null) {
+            pakete = Pakete.alle().stream().map(PaketZeile::new).collect(Collectors.toList());
+        }
+        return pakete;
+    }
+
+    public String getPaketOrdner() {
+        return Pakete.ordner().toString();
+    }
+
+    public boolean isPaketeInstallierbar() {
+        return Pakete.installierbar();
+    }
+
+    /** Ein Mitglied ist aktiv (nur Entwicklung) – dann gilt alles hier für dieses Mitglied. */
+    public String getMitglied() {
+        return System.getProperty("kieselstein.addons.mitglied", "");
+    }
+
+    public void installieren(String datei) {
+        pruefenUndMelden(() -> melden(FacesMessage.SEVERITY_INFO, Pakete.installieren(datei, sitzung.getBenutzer())));
+        neuLaden();
     }
 
     public List<String[]> getVerlauf() {
@@ -287,6 +317,72 @@ public class Verwaltung implements Serializable {
 
     private static void melden(FacesMessage.Severity s, String text) {
         FacesContext.getCurrentInstance().addMessage(null, new FacesMessage(s, text, null));
+    }
+
+    /** Ein Paket aus addons/pakete, verglichen mit dem installierten Stand. */
+    public static final class PaketZeile implements Serializable {
+        private static final long serialVersionUID = 1L;
+        private final Pakete.Paket paket;
+        private final String installiert;
+
+        PaketZeile(Pakete.Paket p) {
+            this.paket = p;
+            Path war = p.name == null ? null : AddonOrdner.war(p.name);
+            this.installiert = war != null && Files.exists(war) ? AddonOrdner.version(war) : null;
+        }
+
+        public String getDatei() { return paket.datei; }
+        public String getName() { return paket.name; }
+        public String getTitel() { return paket.titel; }
+        public String getVersion() { return paket.version; }
+        public String getBeschreibung() { return paket.beschreibung; }
+        public String getInstalliert() { return installiert; }
+        public boolean isGueltig() { return paket.name != null && !paket.version.isEmpty(); }
+
+        private int vergleich() {
+            return installiert == null ? 1 : Pakete.Versionen.vergleichen(paket.version, installiert);
+        }
+
+        /** neu, neuer, gleich, aelter, ungueltig */
+        public String getArt() {
+            if (!isGueltig()) {
+                return "ungueltig";
+            }
+            if (installiert == null) {
+                return "neu";
+            }
+            int c = vergleich();
+            return c > 0 ? "neuer" : c == 0 ? "gleich" : "aelter";
+        }
+
+        public String getHinweis() {
+            switch (getArt()) {
+                case "ungueltig": return "kein Addon-Paket";
+                case "neu": return "noch nicht installiert";
+                case "neuer": return "installiert ist " + installiert;
+                case "gleich": return "ist installiert";
+                default: return "installiert ist das neuere " + installiert;
+            }
+        }
+
+        public String getKnopf() {
+            switch (getArt()) {
+                case "neu": return "Installieren";
+                case "neuer": return "Aktualisieren auf " + paket.version;
+                case "gleich": return "Neu einsetzen";
+                default: return "Zurück auf " + paket.version;
+            }
+        }
+
+        public String getKlasse() {
+            switch (getArt()) {
+                case "neu": return "ks-status ks-status-offen";
+                case "neuer": return "ks-status ks-status-teilerledigt";
+                case "gleich": return "ks-status ks-status-erledigt";
+                case "ungueltig": return "ks-status ks-stufe-fehler";
+                default: return "ks-status ks-status-angelegt";
+            }
+        }
     }
 
     /** Ein Addon in der Verwaltung: Test, Produktion, Verbrauch der letzten Stunde, Archiv. */

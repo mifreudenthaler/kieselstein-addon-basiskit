@@ -16,7 +16,6 @@ import com.lp.server.benutzer.service.LogonFac;
 import com.lp.server.system.service.TheClientDto;
 import com.lp.server.system.service.TheClientFac;
 import com.lp.server.system.service.TheJudgeFac;
-import com.lp.util.Helper;
 
 /**
  * Die Kieselstein-Anmeldung eines Menschen im Addon-Server.
@@ -93,7 +92,7 @@ public class Sitzung implements Serializable {
         LogonFac logon = Kieselstein.fassade(LogonFac.class);
         String voll = benutzer + LogonFac.USERNAMEDELIMITER + RECHNER + LogonFac.USERNAMEDELIMITER;
         try {
-            return logon.logon(voll, Helper.getMD5Hash(benutzer + kennwort).toCharArray(), sprache,
+            return logon.logon(voll, Filter.md5(benutzer + kennwort), sprache,
                     mandant == null || mandant.isBlank() ? null : mandant.trim(),
                     clientVersion(), new Timestamp(System.currentTimeMillis()));
         } catch (Exception e) {

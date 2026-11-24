@@ -15,7 +15,7 @@
             <ui:fragment rendered="#{verwaltung.darf}">
                 <h1 class="ks-h1">Verwaltung</h1>
                 <p class="ks-unterzeile">
-                    Addon-Server <strong>#{verwaltung.stufe}</strong> · Kieselstein #{verwaltung.kieselstein}
+                    Addon-Server <strong>#{verwaltung.stufe}</strong><h:outputText rendered="#{not empty verwaltung.mitglied}" value=" · Mitglied "/><h:outputText rendered="#{not empty verwaltung.mitglied}" value="#{verwaltung.mitglied}" style="font-weight:600"/> · Kieselstein #{verwaltung.kieselstein}
                     <h:outputText rendered="#{verwaltung.ausrollenEingerichtet}"
                                   value=" · nächste Stufe #{verwaltung.naechsteStufe} #{verwaltung.produktionsAdresse}#{verwaltung.produktionErreichbar ? '' : ' – nicht erreichbar'}"/>
                 </p>
@@ -89,6 +89,35 @@
                                     </div>
                                 </ui:repeat>
                             </div>
+                        </p:tab>
+
+                        <!-- ============ Pakete ============ -->
+                        <p:tab title="Pakete#{empty verwaltung.pakete ? '' : ' (' += verwaltung.pakete.size() += ')'}">
+                            <p class="ks-unterzeile" style="margin-top:0">
+                                Ein Addon installieren: die Datei (z. B. <code>shopify-import-0.3.1.war</code>) nach
+                                <code>#{verwaltung.paketOrdner}</code> kopieren – sie erscheint dann hier.
+                                <h:outputText rendered="#{not verwaltung.paketeInstallierbar}"
+                                              value=" In der Produktion wird nicht aus Paketen installiert – hierher kommt ein Addon nur über „Ausrollen“ aus der vorigen Stufe."/>
+                            </p>
+                            <p:button value="Neu einlesen" outcome="verwaltung" styleClass="ui-button-outlined" style="margin-bottom:.8rem"/>
+                            <p:dataTable value="#{verwaltung.pakete}" var="k" size="small" emptyMessage="Im Ordner liegt kein Paket.">
+                                <p:column headerText="Addon">
+                                    <div style="font-weight:600">#{k.titel}</div>
+                                    <div class="ks-klein">#{k.beschreibung}</div>
+                                </p:column>
+                                <p:column headerText="Datei" style="width:16rem"><span class="ks-klein">#{k.datei}</span></p:column>
+                                <p:column headerText="Version" style="width:6rem">#{k.version}</p:column>
+                                <p:column headerText="Stand" style="width:13rem"><span class="#{k.klasse}">#{k.hinweis}</span></p:column>
+                                <p:column style="width:13rem">
+                                    <p:commandButton value="#{k.knopf}" rendered="#{verwaltung.paketeInstallierbar and k.gueltig}"
+                                                     action="#{verwaltung.installieren(k.datei)}" update="@form"
+                                                     styleClass="#{k.art eq 'gleich' ? 'ui-button-outlined' : 'ks-haupt'}"
+                                                     onstart="PF('installierenWarte').show()" oncomplete="PF('installierenWarte').hide()">
+                                        <p:confirm header="#{k.knopf}"
+                                                   message="#{k.titel} #{k.version} aus #{k.datei} einsetzen?#{k.installiert ne null ? ' Die laufende Version '.concat(k.installiert).concat(' kommt ins Archiv.') : ''}"/>
+                                    </p:commandButton>
+                                </p:column>
+                            </p:dataTable>
                         </p:tab>
 
                         <!-- ============ Ressourcen ============ -->
@@ -236,6 +265,9 @@
                             <p:commandButton value="Jetzt ausrollen" action="#{verwaltung.ausrollenBestaetigt}" process="@this ausrollenDlg" update="@form"
                                              styleClass="ks-haupt" onstart="PF('ausrollenWarte').show()" oncomplete="PF('ausrollenWarte').hide(); PF('ausrollenDlg').hide()"/>
                         </f:facet>
+                    </p:dialog>
+                    <p:dialog widgetVar="installierenWarte" modal="true" closable="false" resizable="false" showHeader="false" width="380">
+                        <p style="margin:1rem">Wird eingesetzt und gestartet …</p>
                     </p:dialog>
                     <p:dialog widgetVar="ausrollenWarte" modal="true" closable="false" resizable="false" showHeader="false" width="380">
                         <div style="padding:1rem;text-align:center">Wird ausgerollt und in #{verwaltung.naechsteStufe} gestartet …</div>

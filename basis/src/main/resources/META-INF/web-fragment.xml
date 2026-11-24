@@ -16,6 +16,19 @@
         <servlet-name>basiskit-live</servlet-name>
         <url-pattern>/basiskit/live</url-pattern>
     </servlet-mapping>
+    <!-- Abgelaufene Seite (Sitzung vorbei, Server neu gestartet): neu laden statt Fehlerseite -->
+    <servlet>
+        <servlet-name>basiskit-abgelaufen</servlet-name>
+        <servlet-class>at.freudenthaler.kieselstein.addon.basis.Abgelaufen</servlet-class>
+    </servlet>
+    <servlet-mapping>
+        <servlet-name>basiskit-abgelaufen</servlet-name>
+        <url-pattern>/basiskit/abgelaufen</url-pattern>
+    </servlet-mapping>
+    <error-page>
+        <exception-type>javax.faces.application.ViewExpiredException</exception-type>
+        <location>/basiskit/abgelaufen</location>
+    </error-page>
     <filter>
         <filter-name>basiskit-messung</filter-name>
         <filter-class>at.freudenthaler.kieselstein.addon.basis.Messfilter</filter-class>

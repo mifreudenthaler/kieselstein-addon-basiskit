@@ -4,7 +4,8 @@ set -euo pipefail
 ADDONS=$(cd "$(dirname "$0")" && pwd)
 # shellcheck disable=SC1091
 source "$ADDONS/config/addon-server.conf"
-if ! pgrep -f -- "-Dkieselstein.addons.dir=$ADDONS " >/dev/null; then
+laeuft() { pgrep -f -- "-Dkieselstein.addons.server=$ADDONS " >/dev/null || pgrep -f -- "-Dkieselstein.addons.dir=$ADDONS " >/dev/null; }
+if ! laeuft; then
   echo "läuft nicht"
   exit 0
 fi
@@ -15,7 +16,7 @@ JDK=${ADDON_JDK:-}
 "$ADDONS/server/bin/jboss-cli.sh" --connect \
   --controller="localhost:$((9990 + ${PORT_VERSATZ:-200}))" --command=":shutdown" >/dev/null
 for i in $(seq 1 30); do
-  pgrep -f -- "-Dkieselstein.addons.dir=$ADDONS " >/dev/null || { echo "angehalten"; exit 0; }
+  laeuft || { echo "angehalten"; exit 0; }
   sleep 1
 done
 echo "hält nicht an" >&2

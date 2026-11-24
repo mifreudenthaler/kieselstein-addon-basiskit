@@ -6,7 +6,6 @@ import java.util.UUID;
 
 import com.lp.server.system.fastlanereader.service.FastLaneReader;
 import com.lp.server.system.service.TheClientDto;
-import com.lp.server.util.fastlanereader.service.query.FilterBlock;
 import com.lp.server.util.fastlanereader.service.query.FilterKriterium;
 import com.lp.server.util.fastlanereader.service.query.QueryParameters;
 import com.lp.server.util.fastlanereader.service.query.QueryResult;
@@ -57,24 +56,24 @@ public class Liste implements Serializable {
 
     /** Nur Einträge dieses Mandanten – wie der Client es bei fast jeder Liste tut. */
     public static FilterKriterium mandant(String mandant) {
-        return new FilterKriterium("mandant_c_nr", true, "'" + mandant + "'", FilterKriterium.Operator.EQUAL, false);
+        return Filter.kriterium("mandant_c_nr", "'" + mandant + "'", "EQUAL", false);
     }
 
     /** Spalte gleich Wert (Zahl oder Kennzeichen; Texte selbst in Hochkommas). */
     public static FilterKriterium gleich(String spalte, String wert) {
-        return new FilterKriterium(spalte, true, wert, FilterKriterium.Operator.EQUAL, false);
+        return Filter.kriterium(spalte, wert, "EQUAL", false);
     }
 
     /** Text enthalten, ohne Groß/Klein – wie das Suchfeld im Client. */
     public static FilterKriterium enthaelt(String spalte, String text) {
         String sauber = text.replace("'", "''");
-        return new FilterKriterium(spalte, true, "'%" + sauber + "%'", FilterKriterium.Operator.LIKE, true);
+        return Filter.kriterium(spalte, "'%" + sauber + "%'", "LIKE", true);
     }
 
     /** Erste Abfrage – mit den gesetzten Filtern, in der Sortierung des Clients. */
     public QueryResult oeffnen() {
         QueryParameters q = new QueryParameters(useCase, new SortierKriterium[0],
-                new FilterBlock(filter, FilterBlock.Operator.AND), 0, new ArrayList<Object>());
+                Filter.und(filter), 0, new ArrayList<Object>());
         QueryResult r = Kieselstein.rufe(() -> flr().setQuery(kennung, useCase, q, client));
         anzahl = r.getRowCount();
         TableInfo info = Kieselstein.rufe(() -> flr().getTableInfo(kennung, useCase, null, client));

@@ -106,7 +106,7 @@ public class Ressourcen implements Serializable {
         java.lang.management.OperatingSystemMXBean os = ManagementFactory.getOperatingSystemMXBean();
         if (os instanceof com.sun.management.OperatingSystemMXBean) {
             com.sun.management.OperatingSystemMXBean s = (com.sun.management.OperatingSystemMXBean) os;
-            m.put("Rechenlast Addon-Server", Math.round(Math.max(0, s.getProcessCpuLoad()) * 100) + " % · Rechner " + Math.round(Math.max(0, s.getCpuLoad()) * 100) + " %");
+            m.put("Rechenlast Addon-Server", Math.round(Math.max(0, s.getProcessCpuLoad()) * 100) + " % · Rechner " + Math.round(Math.max(0, s.getSystemCpuLoad()) * 100) + " %");
         }
         m.put("Arbeitsfäden", ManagementFactory.getThreadMXBean().getThreadCount() + "");
         RuntimeMXBean rt = ManagementFactory.getRuntimeMXBean();

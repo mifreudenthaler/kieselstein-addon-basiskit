@@ -51,7 +51,7 @@ KS_VERSION=$(sed 's/-.*//' < "$KS/dist/VERSION.txt" | cut -d. -f1-3)
 ADDONS="$KS/addons"
 SERVER="$ADDONS/server"
 CONF="$ADDONS/config/addon-server.conf"
-mkdir -p "$ADDONS"/{deployments,archiv,config,logs}
+mkdir -p "$ADDONS"/{deployments,archiv,config,logs,pakete}
 
 # 1. Kieselstein-Client-Bibliotheken: aus der Installation selbst (dist/clients)
 AUFRAEUMEN=""
@@ -124,7 +124,7 @@ STUFE=test
 KIESELSTEIN_SERVER=localhost:8080
 # Versatz zu den WildFly-Standardports: 200 -> http 8280, Verwaltung 10190
 PORT_VERSATZ=200
-# Java 21, wie Kieselstein (leer: das JDK von Kieselstein bzw. ~/.kieselstein/jdk)
+# Java (leer: dasselbe wie das laufende Kieselstein – 1.1.x Java 11, 2.x Java 21)
 ADDON_JDK=
 # Zentrale der nächsten Stufe (Test -> Produktion), leer in der Produktion
 NAECHSTE_STUFE_URL=
@@ -148,7 +148,7 @@ elif [ ! -f "$ADDONS/config/freigabe.schluessel" ]; then
 fi
 
 # 7. Skripte
-for s in start.sh stopp.sh status.sh; do cp "$HIER/$s" "$ADDONS/$s"; chmod +x "$ADDONS/$s"; done
+for s in start.sh stopp.sh status.sh mitglied.sh; do cp "$HIER/$s" "$ADDONS/$s"; chmod +x "$ADDONS/$s"; done
 
 # 8. Zentrale: einsetzen, wenn sie fehlt oder dieses Paket eine andere hat
 ZIEL="$ADDONS/deployments/zentrale.war"

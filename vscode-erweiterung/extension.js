@@ -67,6 +67,7 @@ function serverListe() {
   return (konfig().get('server') || []).filter((x) => x && s.STUFEN.includes(x.stufe) && x.kieselstein);
 }
 
+/** Immer in die Benutzereinstellungen – gilt dann in jedem Ordner, den VS Code öffnet. */
 async function serverSpeichern(liste) {
   const u = aktiveUmgebung();
   if (u) {
@@ -74,8 +75,30 @@ async function serverSpeichern(liste) {
     await konfig().update('umgebungen', alle, vscode.ConfigurationTarget.Global);
     return;
   }
-  const ziel = vscode.workspace.workspaceFolders?.length ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
-  await konfig().update('server', liste, ziel);
+  await konfig().update('server', liste, vscode.ConfigurationTarget.Global);
+}
+
+/**
+ * Frühere Fassungen speicherten die Serverliste im geöffneten Ordner
+ * (.vscode/settings.json) – in einem anderen Ordner war sie dann weg. Einmal
+ * in die Benutzereinstellungen übernehmen (nur wenn dort noch nichts steht)
+ * und aus dem Ordner entfernen, damit sie dort nichts mehr überdeckt.
+ */
+async function einstellungenUmziehen() {
+  const i = konfig().inspect('server');
+  const ordner = [i?.workspaceValue, i?.workspaceFolderValue].find((x) => Array.isArray(x) && x.length);
+  if (!ordner) return;
+  if (!(Array.isArray(i.globalValue) && i.globalValue.length)) {
+    await konfig().update('server', ordner, vscode.ConfigurationTarget.Global);
+    ausgabe.appendLine('Serverliste aus diesem Ordner in die Benutzereinstellungen übernommen – sie gilt jetzt in jedem Ordner.');
+  } else {
+    ausgabe.appendLine('Die Serverliste dieses Ordners wurde entfernt – es gilt die aus den Benutzereinstellungen.');
+  }
+  if (i.workspaceValue !== undefined) await konfig().update('server', undefined, vscode.ConfigurationTarget.Workspace);
+  for (const f of vscode.workspace.workspaceFolders || []) {
+    const c = vscode.workspace.getConfiguration('kieselsteinAddon', f.uri);
+    if (c.inspect('server')?.workspaceFolderValue !== undefined) await c.update('server', undefined, vscode.ConfigurationTarget.WorkspaceFolder);
+  }
 }
 
 function wurzel(pflicht = true) {
@@ -93,9 +116,16 @@ function wurzel(pflicht = true) {
  * Entwickler die Kette pflegen. Sonst wird einer erzeugt.
  */
 async function schluessel() {
-  const id = `kieselsteinAddon.schluessel:${vscode.workspace.workspaceFolders?.[0]?.uri.toString() || 'global'}`;
+  // Einer für alle Ordner. Frühere Fassungen hatten ihn je Ordner – den übernehmen, wenn es ihn gibt.
+  const id = 'kieselsteinAddon.schluessel';
   let k = await kontext.secrets.get(id);
   if (k) return k;
+  const alt = `kieselsteinAddon.schluessel:${vscode.workspace.workspaceFolders?.[0]?.uri.toString() || 'global'}`;
+  k = await kontext.secrets.get(alt);
+  if (k) {
+    await kontext.secrets.store(id, k);
+    return k;
+  }
   for (const srv of s.kette(serverListe())) {
     const r = await s.ausfuehren(srv, `cat '${srv.kieselstein.replace(/\/$/, '')}/addons/config/freigabe.schluessel' 2>/dev/null`).catch(() => null);
     if (r && r.code === 0 && /^[0-9a-f]{32,}$/.test(r.aus.trim())) {
@@ -810,7 +840,7 @@ function activate(k) {
   baum.title = `Addons${aktiveUmgebung() ? ' · ' + aktiveUmgebung().kunde : ''}`;
   baum.onDidChangeVisibility((e) => { if (e.visible) ansicht.neuLaden(); });
   k.subscriptions.push(baum);
-  aktualisieren().catch(() => {});
+  einstellungenUmziehen().catch((e) => ausgabe.appendLine(`Einstellungen umziehen: ${e.message}`)).finally(() => aktualisieren().catch(() => {}));
   const takt = setInterval(() => aktualisieren().catch(() => {}), 15000);
   const detail = new AddonDetail(vscode, {
     umgebungen: () => umgebungen.umgebungen(),
