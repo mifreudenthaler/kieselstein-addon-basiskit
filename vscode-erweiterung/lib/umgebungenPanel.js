@@ -162,6 +162,8 @@ class UmgebungenPanel {
         require('node:fs').mkdirSync(o, { recursive: true });
         return vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(o));
       }
+      case 'serverStarten':
+        return this.serverStarten(m.stufe);
       case 'toolDazu':
         return this.toolDazu(m.zip);
       case 'link':
@@ -309,6 +311,16 @@ class UmgebungenPanel {
       return;
     }
     await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(p.ordner), { forceNewWindow: true });
+  }
+
+  async serverStarten(stufe) {
+    const srv = this.server(stufe);
+    if (!(await this.rueckfrage(`Tool-Server in ${this.ziel(stufe)} starten?`, 'Starten', stufe === 'produktion'))) return;
+    await this.tun(`Tool-Server ${this.ziel(stufe)} starten`, async (melde) => {
+      melde(`${s.STUFEN_NAME[stufe]}: Tool-Server starten (bis eine Minute) …`);
+      const st = await s.starten(srv);
+      return st && st.laeuft ? `Tool-Server in ${this.ziel(stufe)} läuft.` : `Tool-Server in ${this.ziel(stufe)} gestartet, die Toolbox meldet sich noch nicht – Protokoll am Server prüfen.`;
+    });
   }
 
   /** Ein frisch entpacktes Tool hat noch keine Kieselstein-Bibliotheken: vom ersten Server der Umgebung holen. */

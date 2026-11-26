@@ -240,7 +240,8 @@ async function warten(server, bedingung, sekunden) {
 }
 
 async function starten(server) {
-  await pflicht(server, `bash ${q(toolsOrdner(server) + '/start.sh')} --hintergrund`);
+  // ohne Bildschirm: sonst scheitert die PDF-Erzeugung der Tools an einem geerbten DISPLAY (VS Code hat eins)
+  await pflicht(server, `env -u DISPLAY bash ${q(toolsOrdner(server) + '/start.sh')} --hintergrund`);
   return warten(server, (st) => st.laeuft && st.tools.some((x) => x.name === 'toolbox' && x.zustand === 'läuft'), 180);
 }
 

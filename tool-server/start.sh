@@ -3,6 +3,8 @@
 #   start.sh              im Vordergrund (z. B. für einen Dienst)
 #   start.sh --hintergrund   losgelöst, Ausgabe nach logs/start.out
 set -euo pipefail
+# Tool-Server ohne Bildschirm: ein geerbtes DISPLAY lässt die PDF-Erzeugung der Tools scheitern
+unset DISPLAY
 TOOLS=$(cd "$(dirname "$0")" && pwd)
 # shellcheck disable=SC1091
 source "$TOOLS/config/tool-server.conf"

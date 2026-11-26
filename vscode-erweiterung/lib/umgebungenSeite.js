@@ -47,6 +47,7 @@ function modell(umgebung, zustaende, projekte, hilfe) {
       fehler: z.erreichbar ? (z.alt ? 'noch nicht umgezogen (addons/zentrale)' : z.installiert ? (z.laeuft ? null : 'Tool-Server steht') : 'Basiskit nicht eingerichtet') : z.fehler,
       stufeFalsch: z.erreichbar && z.stufe && z.stufe !== st ? z.stufe : null,
       alt: Boolean(z.erreichbar && z.alt),
+      steht: Boolean(z.erreichbar && !z.alt && z.installiert && !z.laeuft),
       geprueft: z.geprueft || null, kieselstein: z.kieselstein || null,
     };
   });
@@ -179,7 +180,7 @@ function html(zustand, { nonce = '', csp = '' } = {}) {
   const meldungen = (zustand.meldungen || []).map((x) => `<div class="meldung ${esc(x.art)}">${esc(x.text)}</div>`).join('');
   let tabelle = '';
   if (m) {
-    const kopfzeile = `<tr><th>Tool</th>${m.spalten.map((sp, i) => `${i ? '<th class="zw"></th>' : ''}<th class="${sp.erreichbar ? '' : 'aus'}">${esc(sp.name)}<span class="ort">${esc(sp.ort)}</span>${sp.kieselstein ? `<span class="ort">Kieselstein ${esc(sp.kieselstein)}</span>` : ''}${sp.fehler ? `<span class="ort warn">${esc(sp.fehler)}</span>` : ''}${sp.stufeFalsch ? `<span class="ort warn">meldet sich als „${esc(sp.stufeFalsch)}"</span>` : ''}</th>`).join('')}</tr>`;
+    const kopfzeile = `<tr><th>Tool</th>${m.spalten.map((sp, i) => `${i ? '<th class="zw"></th>' : ''}<th class="${sp.erreichbar ? '' : 'aus'}">${esc(sp.name)}<span class="ort">${esc(sp.ort)}</span>${sp.kieselstein ? `<span class="ort">Kieselstein ${esc(sp.kieselstein)}</span>` : ''}${sp.fehler ? `<span class="ort warn">${esc(sp.fehler)}</span>` : ''}${sp.steht ? `<button class="haupt klein links" data-tun="serverStarten" data-stufe="${sp.stufe}" ${zustand.laeuft ? 'disabled' : ''}>Tool-Server starten</button>` : ''}${sp.stufeFalsch ? `<span class="ort warn">meldet sich als „${esc(sp.stufeFalsch)}"</span>` : ''}</th>`).join('')}</tr>`;
     const reihe = (z) => `<tr class="${z.toolbox ? 'toolbox' : ''}"><td class="name">${z.toolbox || !z.zellen[0].da ? esc(z.titel) : `<a href="#" data-tun="projekt" data-tool="${esc(z.name)}" title="Projekt öffnen">${esc(z.titel)}</a>`}${z.untertitel ? `<small>${esc(z.untertitel)}</small>` : ''}</td>${z.zellen.map((c, i) => {
       const u = i ? z.uebergaenge[i - 1] : null;
       const zw = u ? `<td class="zw">${u.gleich ? '<span class="gleich" title="gleicher Stand">=</span>' : ''}${u.weiter ? `<button class="haupt klein" data-tun="weiter" data-tool="${esc(z.name)}" data-von="${u.von}" data-nach="${u.nach}" ${zustand.laeuft ? 'disabled' : ''}>${esc(u.weiter)}</button>` : ''}${u.holen ? `<button class="still klein" data-tun="holen" data-tool="${esc(z.name)}" data-von="${u.nach}" data-nach="${u.von}" ${zustand.laeuft ? 'disabled' : ''}>${esc(u.holen)}</button>` : ''}${u.gesperrt ? `<span class="gesperrt">${esc(u.gesperrt)}</span>` : ''}</td>` : '';
@@ -216,6 +217,7 @@ button:disabled{opacity:.5;cursor:default}
 .haupt{background:var(--vscode-button-background);color:var(--vscode-button-foreground)}
 .still{background:var(--vscode-button-secondaryBackground);color:var(--vscode-button-secondaryForeground)}
 .klein{font-size:.88em;padding:3px 8px;white-space:nowrap;display:block;margin:2px auto}
+.klein.links{margin:6px 0 0}
 .geprueft{margin-left:auto;color:var(--vscode-descriptionForeground);display:flex;gap:10px;align-items:center}
 .geprueft b{color:var(--vscode-foreground)}
 table{width:100%;border-collapse:collapse}
