@@ -2,7 +2,7 @@
   "name": "kieselstein-tool",
   "displayName": "Kieselstein-Tool-Entwicklung",
   "description": "Basiskit auf Test und Produktion einrichten, Kieselstein-Tools anlegen, bauen und in den Test laden.",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "publisher": "freudenthaler",
   "license": "SEE LICENSE IN README.md",
   "repository": {

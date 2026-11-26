@@ -198,7 +198,11 @@ class UmgebungenPanel {
       this.melde('ok', fertig || `${titel}: erledigt`);
     } catch (e) {
       this.laeuft = null;
-      this.melde('fehler', `${titel}: ${e.message}`);
+      // Gradle erklärt lang – vorne steht, was zu tun ist; alles Weitere in der Ausgabe unten
+      const kurz = /Cannot find a Java installation/.test(e.message)
+        ? 'Kein passendes Java (21) für den Bau gefunden. Bitte in den Einstellungen unter kieselsteinTool.jdk den Java-21-Ordner eintragen.'
+        : e.message.split('\n').filter((z) => z.trim() && !/^\s*(> (Learn|Run with|Get more)|\* Try:)/.test(z)).slice(0, 8).join('\n');
+      this.melde('fehler', `${titel}: ${kurz}`);
     }
     await this.pruefen();
   }
@@ -337,9 +341,23 @@ class UmgebungenPanel {
     this.zeichnen();
   }
 
+  /**
+   * Java für den Bau: die Einstellung kieselsteinTool.jdk, sonst ein Java 21 neben Kieselstein
+   * (~/.kieselstein/jdk, /opt/kieselstein*), sonst JAVA_HOME. Gradle verlangt Java 21 und sucht
+   * von selbst nicht weiter als im laufenden Java.
+   */
   bauUmgebung() {
-    const jdk = this.h.konfig().get('jdk');
-    return jdk ? { JAVA_HOME: jdk.replace(/^~(?=\/|$)/, require('node:os').homedir()) } : {};
+    const fsx = require('node:fs');
+    const os = require('node:os');
+    const heim = (x) => x.replace(/^~(?=\/|$)/, os.homedir());
+    const eingestellt = this.h.konfig().get('jdk');
+    if (eingestellt) return { JAVA_HOME: heim(eingestellt) };
+    const kandidaten = [];
+    for (const basis of [path.join(os.homedir(), '.kieselstein', 'jdk'), '/opt/kieselstein', '/usr/lib/jvm']) {
+      try { for (const d of fsx.readdirSync(basis)) kandidaten.push(path.join(basis, d)); } catch { /* gibt es nicht */ }
+    }
+    const java21 = kandidaten.filter((d) => /(jdk|java)[-_]?21|jdk21|-21[.-]/i.test(path.basename(d)) && fsx.existsSync(path.join(d, 'bin', 'java')))[0]; // das von Kieselstein zuerst
+    return java21 ? { JAVA_HOME: java21 } : {};
   }
 
   /** Umgebung bearbeiten oder anlegen – im selben Fenster, statt Einstellungen oder Eingabezeilen. */
