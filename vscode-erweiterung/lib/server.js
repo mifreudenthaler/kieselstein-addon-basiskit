@@ -74,7 +74,7 @@ function q(s) {
 function ausfuehren(server, befehl, { melde } = {}) {
   return new Promise((fertig, scheitern) => {
     const p = server.ssh
-      ? spawn('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', server.ssh, `bash -lc ${q(befehl)}`])
+      ? spawn('ssh', ['-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=accept-new', '-o', 'ConnectTimeout=10', server.ssh, `bash -lc ${q(befehl)}`])
       : spawn('bash', ['-lc', befehl]);
     let aus = '';
     const lies = (b) => {
@@ -103,7 +103,7 @@ function hochladen(server, lokal, entfernt) {
     return Promise.resolve();
   }
   return new Promise((fertig, scheitern) => {
-    const p = spawn('scp', ['-q', '-o', 'BatchMode=yes', lokal, `${server.ssh}:${entfernt}`]);
+    const p = spawn('scp', ['-q', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=accept-new', lokal, `${server.ssh}:${entfernt}`]);
     let fehler = '';
     p.stderr.on('data', (b) => { fehler += b; });
     p.on('error', scheitern);
@@ -296,7 +296,7 @@ async function clientBibliotheken(server, zielOrdner) {
   try {
     await new Promise((fertig, scheitern) => {
       const quelle = server.ssh
-        ? spawn('ssh', ['-o', 'BatchMode=yes', server.ssh, `cat ${q(archiv)}`])
+        ? spawn('ssh', ['-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=accept-new', server.ssh, `cat ${q(archiv)}`])
         : spawn('cat', [archiv]);
       const tar = spawn('tar', ['-xzf', '-', '-C', tmp, '--wildcards', '*/lib/*.jar']);
       quelle.stdout.pipe(tar.stdin);

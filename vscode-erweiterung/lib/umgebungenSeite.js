@@ -58,7 +58,7 @@ function modell(umgebung, zustaende, projekte, hilfe) {
   // Toolbox zuerst: kommt mit dem Basiskit, nicht aus einem Projekt
   zeilen.push(zeile('toolbox', true));
   for (const n of [...namen].sort()) zeilen.push(zeile(n, false));
-  return { kunde: umgebung.kunde, ausServerliste: Boolean(umgebung.ausServerliste), spalten, zeilen };
+  return { kunde: umgebung.kunde, ausServerliste: Boolean(umgebung.ausServerliste), ordner: hilfe.ordner || null, spalten, zeilen };
 
   function zeile(name, istToolbox) {
     const p = istToolbox ? null : projekte.find((x) => x.name === name) || null;
@@ -71,8 +71,9 @@ function modell(umgebung, zustaende, projekte, hilfe) {
         if (!p) return { stufe: st, da: false, text: 'kein Projekt hier', klasse: 'leer' };
         return {
           stufe: st, da: true, version: p.version, commit: p.commit + (p.geaendert ? '+' : ''),
-          text: kuerzen(p.log[0]?.text || '', 70), klasse: 'halt', ohneKennung: !p.kennung,
-          hinweis: !p.commit ? (p.mitGit ? 'noch kein Commit – Stand nicht vergleichbar' : 'kein Git – Stand nicht vergleichbar') : p.geaendert ? 'mit ungesicherten Änderungen' : (p.kennung ? '' : 'Bau schreibt noch keinen Commit ins Paket'),
+          text: p.mitGit !== false ? kuerzen(p.log[0]?.text || '', 70) : p.herkunft ? `aus ${p.herkunft.zip}${p.herkunft.geholt ? `, geholt ${datum(Date.parse(p.herkunft.geholt))}` : ''}` : 'ohne Git, ohne Herkunft',
+          klasse: 'halt', ohneKennung: p.mitGit !== false && !p.kennung,
+          hinweis: p.mitGit === false ? (p.geaendert ? 'seit dem Entpacken geändert' : '') : !p.commit ? 'noch kein Commit – Stand nicht vergleichbar' : p.geaendert ? 'mit ungesicherten Änderungen' : (p.kennung ? '' : 'Bau schreibt noch keinen Commit ins Paket'),
         };
       }
       const z = zustaende.get(st);
@@ -92,10 +93,11 @@ function modell(umgebung, zustaende, projekte, hilfe) {
         const gleich = zl && zl.version === a.version;
         return { ...zelle, klasse: gleich ? 'halt' : 'knapp', text: gleich ? 'läuft, aktuell' : `läuft${zl ? `, Basiskit ${zl.version} verfügbar` : ''}` };
       }
-      if (!a.commit) return { ...zelle, klasse: 'knapp', text: 'läuft, ohne Kennung', ohneKennung: true };
-      const v = p ? hilfe.vergleich(p, a.commit) : 'unbekannt';
+      if (!a.commit && (!p || p.mitGit !== false)) return { ...zelle, klasse: 'knapp', text: 'läuft, ohne Kennung', ohneKennung: true };
+      const v = p ? hilfe.vergleich(p, a.commit, a.version) : 'unbekannt';
       if (v === 'gleich') return { ...zelle, klasse: 'halt', text: 'läuft, wie Lokal' };
       if (v === 'aehnlich') return { ...zelle, klasse: 'knapp', text: 'läuft, Lokal hat Änderungen' };
+      if (v === 'aelter' && p.mitGit === false) return { ...zelle, klasse: 'knapp', text: `läuft, älter als Lokal (${p.version})` };
       if (v === 'aelter') {
         const n = hilfe.abstand(p, a.commit);
         return { ...zelle, klasse: 'knapp', text: `läuft, ${n === null ? 'älter' : `${n} ${n === 1 ? 'Stand' : 'Stände'} älter`}` };
@@ -115,7 +117,7 @@ function modell(umgebung, zustaende, projekte, hilfe) {
       const u = { von: l.stufe, nach: r.stufe, weiter: null, holen: null, gleich: false, gesperrt: null };
       if (l.da && r.da && (istToolbox ? l.version === r.version : derselbe(l, r) || (l.stufe === 'lokal' && r.klasse === 'halt'))) u.gleich = true;
       if (!rSp.erreichbar || (lSp.stufe !== 'lokal' && !lSp.erreichbar)) { uebergaenge.push(u); continue; }
-      if (rSp.stufeFalsch) { u.gesperrt = `Server meldet Stufe „${rSp.stufeFalsch}"`; uebergaenge.push(u); continue; }
+      if (rSp.stufeFalsch) { u.gesperrt = `Server meldet sich als „${rSp.stufeFalsch}"`; uebergaenge.push(u); continue; }
       if (rSp.alt || lSp.alt) { u.gesperrt = 'erst auf Basiskit 0.3 umziehen'; uebergaenge.push(u); continue; }
       if (istToolbox) {
         // Basiskit kommt immer aus der Erweiterung, in jede Stufe
@@ -177,7 +179,7 @@ function html(zustand, { nonce = '', csp = '' } = {}) {
   const meldungen = (zustand.meldungen || []).map((x) => `<div class="meldung ${esc(x.art)}">${esc(x.text)}</div>`).join('');
   let tabelle = '';
   if (m) {
-    const kopfzeile = `<tr><th>Tool</th>${m.spalten.map((sp, i) => `${i ? '<th class="zw"></th>' : ''}<th class="${sp.erreichbar ? '' : 'aus'}">${esc(sp.name)}<span class="ort">${esc(sp.ort)}</span>${sp.kieselstein ? `<span class="ort">Kieselstein ${esc(sp.kieselstein)}</span>` : ''}${sp.fehler ? `<span class="ort warn">${esc(sp.fehler)}</span>` : ''}${sp.stufeFalsch ? `<span class="ort warn">meldet Stufe „${esc(sp.stufeFalsch)}"</span>` : ''}</th>`).join('')}</tr>`;
+    const kopfzeile = `<tr><th>Tool</th>${m.spalten.map((sp, i) => `${i ? '<th class="zw"></th>' : ''}<th class="${sp.erreichbar ? '' : 'aus'}">${esc(sp.name)}<span class="ort">${esc(sp.ort)}</span>${sp.kieselstein ? `<span class="ort">Kieselstein ${esc(sp.kieselstein)}</span>` : ''}${sp.fehler ? `<span class="ort warn">${esc(sp.fehler)}</span>` : ''}${sp.stufeFalsch ? `<span class="ort warn">meldet sich als „${esc(sp.stufeFalsch)}"</span>` : ''}</th>`).join('')}</tr>`;
     const reihe = (z) => `<tr class="${z.toolbox ? 'toolbox' : ''}"><td class="name">${z.toolbox || !z.zellen[0].da ? esc(z.titel) : `<a href="#" data-tun="projekt" data-tool="${esc(z.name)}" title="Projekt öffnen">${esc(z.titel)}</a>`}${z.untertitel ? `<small>${esc(z.untertitel)}</small>` : ''}</td>${z.zellen.map((c, i) => {
       const u = i ? z.uebergaenge[i - 1] : null;
       const zw = u ? `<td class="zw">${u.gleich ? '<span class="gleich" title="gleicher Stand">=</span>' : ''}${u.weiter ? `<button class="haupt klein" data-tun="weiter" data-tool="${esc(z.name)}" data-von="${u.von}" data-nach="${u.nach}" ${zustand.laeuft ? 'disabled' : ''}>${esc(u.weiter)}</button>` : ''}${u.holen ? `<button class="still klein" data-tun="holen" data-tool="${esc(z.name)}" data-von="${u.nach}" data-nach="${u.von}" ${zustand.laeuft ? 'disabled' : ''}>${esc(u.holen)}</button>` : ''}${u.gesperrt ? `<span class="gesperrt">${esc(u.gesperrt)}</span>` : ''}</td>` : '';
@@ -187,13 +189,13 @@ function html(zustand, { nonce = '', csp = '' } = {}) {
         <div class="zeile1"><span class="p ${c.klasse}"></span>${c.version ? `<span class="v">${esc(c.version)}</span>` : ''}${kennung}${c.url && c.zustand === 'laeuft' ? `<a class="link" href="#" data-tun="link" data-url="${esc(c.url)}" title="${esc(c.url)}">öffnen ↗</a>` : ''}</div>
         <div class="t">${esc(c.text)}${c.zeit ? ` · seit ${datum(c.zeit)}` : ''}</div>${c.hinweis ? `<div class="t hinweis">${esc(c.hinweis)}</div>` : ''}${c.archiv && c.archiv.length ? `<div class="t">${c.archiv.length} im Archiv</div>` : ''}</td>`;
     }).join('')}</tr>`;
-    const hier = m.zeilen.filter((z) => z.hier);
-    const sonst = m.zeilen.filter((z) => !z.hier);
-    const weitere = sonst.length ? `<details class="weitere"><summary>${sonst.length} weitere ${sonst.length === 1 ? 'Tool' : 'Tools'} auf dieser Maschine, bei ${esc(m.kunde)} nicht installiert</summary>
-      <table>${kopfzeile}${sonst.map(reihe).join('')}</table></details>` : '';
-    tabelle = `<table>${kopfzeile}${hier.map(reihe).join('')}</table>${weitere}
+    const ohneTools = m.zeilen.length === 1;
+    const ordnerZeile = `<div class="ordnerzeile"><span>Tools von ${esc(m.kunde)} liegen in <a href="#" data-tun="ordner" title="Ordner öffnen">${esc(m.ordner || '')}</a></span>
+      <button class="haupt" data-tun="toolDazu" ${zustand.laeuft ? 'disabled' : ''}>+ Tool</button></div>`;
+    const leerTools = ohneTools ? `<div class="leer-hinweis klein"><p><b>Noch kein Tool in ${esc(m.kunde)}.</b> Tool in GitLab als ZIP herunterladen, dann <a href="#" data-tun="toolDazu">+ Tool</a> und das ZIP wählen. Es landet im Ordner oben und lässt sich mit → auf den Test bringen.</p></div>` : '';
+    tabelle = `${ordnerZeile}<table>${kopfzeile}${m.zeilen.map(reihe).join('')}</table>${leerTools}
       <div class="legende"><span><i class="p halt"></i>gleicher Stand wie Lokal</span><span><i class="p knapp"></i>anderer Stand, startet oder ohne Kennung</span><span><i class="p weg"></i>Fehler oder nicht erreichbar</span><span><i class="p leer"></i>nicht installiert</span></div>
-      <p class="notiz"><b>→</b> bringt den Stand von links nach rechts; das laufende Paket kommt vorher ins Archiv am Server. <b>←</b> holt ein Paket von rechts zurück, etwa um einen Produktionsstand im Test nachzustellen. Ein Klick auf eine Zelle wählt eine bestimmte Version: ein Commit aus dem Projekt, ein Paket aus dem Archiv oder aus einer anderen Stufe. In die Produktion kommt nur, was im Test läuft.${m.ausServerliste ? ' <b>Diese Umgebung ist die bisherige Serverliste</b> – <a href="#" data-tun="uebernehmen">als Umgebung mit Kundennamen anlegen</a>.' : ''}</p>`;
+      <p class="notiz"><b>→</b> bringt den Stand von links nach rechts; das laufende Paket kommt vorher ins Archiv am Server. <b>←</b> holt ein Paket von rechts zurück, etwa um einen Produktionsstand im Test nachzustellen. Ein Klick auf eine Zelle wählt eine bestimmte Version: ein Paket aus dem Archiv, von einem anderen Server oder ein Commit aus dem Projekt. In die Produktion kommt nur, was im Test läuft.${m.ausServerliste ? ' <b>Diese Umgebung ist die bisherige Serverliste</b> – <a href="#" data-tun="uebernehmen">als Umgebung mit Kundennamen anlegen</a>.' : ''}</p>`;
   }
   return seiteHtml(`${kopf}${laeuft}${meldungen}${leer}${tabelle}`, nonce, csp);
 }
@@ -253,13 +255,18 @@ td.zelle.wahl:hover{background:var(--vscode-list-hoverBackground)}
 @keyframes d{to{transform:rotate(360deg)}}
 .leer-hinweis{max-width:640px;line-height:1.5}
 details.weitere{margin-top:14px}
+.ordnerzeile{display:flex;align-items:center;gap:12px;margin:0 0 10px;color:var(--vscode-descriptionForeground)}
+.ordnerzeile a{color:var(--vscode-textLink-foreground);text-decoration:none;font-family:var(--vscode-editor-font-family);font-size:.92em}
+.ordnerzeile button{margin-left:auto}
+.leer-hinweis.klein{margin-top:14px}
 details.weitere summary{cursor:pointer;color:var(--vscode-descriptionForeground);padding:6px 0}
 .form{max-width:980px}
 .form h1{margin-bottom:4px}
 .form .unter{color:var(--vscode-descriptionForeground);margin:0 0 18px;max-width:760px;line-height:1.5}
 .form label{display:block;font-weight:600;margin-bottom:4px}
 .form input,.form select{width:100%;box-sizing:border-box;padding:5px 7px;background:var(--vscode-input-background);color:var(--vscode-input-foreground);border:1px solid var(--vscode-input-border,var(--vscode-widget-border));border-radius:2px;font:inherit}
-.form .name{max-width:360px;margin-bottom:20px}
+.form .kopfzeilen{display:flex;gap:16px;margin-bottom:20px}
+.form .name{flex:1;max-width:420px}
 .srv{display:grid;grid-template-columns:130px 1fr 1.7fr 80px 1.2fr;gap:10px;align-items:start;padding:12px 0;border-top:1px solid var(--vscode-panel-border)}
 .srv .knopfzeile{grid-column:1/-1;display:flex;gap:8px;align-items:center}
 .srv .ergebnis{font-size:.9em;color:var(--vscode-descriptionForeground)}
@@ -288,12 +295,12 @@ const STUFEN_WAHL = [['test', 'Test'], ['produktion', 'Produktion'], ['entwicklu
 function serverZeile(v, i) {
   const wahl = STUFEN_WAHL.map(([w, n]) => `<option value="${w}"${v.stufe === w ? ' selected' : ''}>${n}</option>`).join('');
   return `<div class="srv" data-i="${i}">
-    <div><label>Stufe</label><select data-feld="stufe">${wahl}</select><div class="ff" data-f="stufe"></div></div>
+    <div><label>Server</label><select data-feld="stufe">${wahl}</select><div class="ff" data-f="stufe"></div></div>
     <div><label>Rechner</label><input data-feld="ssh" value="${esc(v.ssh)}" placeholder="leer = diese Maschine"><div class="hilfe">benutzer@rechner (SSH)</div><div class="ff" data-f="ssh"></div></div>
     <div><label>Kieselstein-Ordner</label><div class="ordner"><input data-feld="kieselstein" value="${esc(v.kieselstein)}" list="gef-${i}" placeholder="/opt/kieselstein"><button class="still" data-form="suchen" type="button">Suchen</button></div><datalist id="gef-${i}"></datalist><div class="ff" data-f="kieselstein"></div></div>
     <div><label>Port</label><input data-feld="port" value="${esc(v.port)}" inputmode="numeric"><div class="ff" data-f="port"></div></div>
     <div><label>Adresse der Toolbox</label><input data-feld="adresse" value="${esc(v.adresse)}" placeholder="automatisch: http://rechner:port"><div class="hilfe">nur wenn sie anders erreichbar ist</div></div>
-    <div class="knopfzeile"><button class="still" data-form="pruefen" type="button">Verbindung prüfen</button><button class="still gefahr" data-form="weg" type="button">Server entfernen</button><span class="ergebnis"></span></div>
+    <div class="knopfzeile"><button class="still" data-form="pruefen" type="button">Verbindung prüfen</button><button class="still" data-form="zugang" type="button" title="Einmal mit Passwort anmelden und den Schlüssel dieses Rechners hinterlegen – danach geht es ohne Passwort">Zugang einrichten</button><button class="still gefahr" data-form="weg" type="button">Server entfernen</button><span class="ergebnis"></span></div>
   </div>`;
 }
 
@@ -304,9 +311,10 @@ function formular(e, zustand) {
   const meldungen = (zustand.meldungen || []).map((x) => `<div class="meldung ${esc(x.art)}">${esc(x.text)}</div>`).join('');
   return `<div class="form">
   <h1>${neu ? 'Neue Umgebung' : `${esc(e.alt)} bearbeiten`}</h1>
-  <p class="unter">Eine Umgebung ist ein Kunde mit seinen Servern: Test und Produktion, auf Wunsch Entwicklung davor. Gespeichert wird nur in den Einstellungen von VS Code. Auf den Servern ändert sich dabei nichts.</p>
+  <p class="unter">Eine Umgebung sind die Server eines Kunden oder eines Teststands: Test und Produktion, auf Wunsch Entwicklung davor. Gespeichert wird nur in den Einstellungen von VS Code. Auf den Servern ändert sich dabei nichts.</p>
   ${meldungen}
-  <div class="name"><label for="kunde">Name</label><input id="kunde" value="${esc(e.kunde)}" placeholder="z. B. Auberg"><div class="ff" data-f="kunde"></div></div>
+  <div class="kopfzeilen"><div class="name"><label for="kunde">Name der Umgebung</label><input id="kunde" value="${esc(e.kunde)}" placeholder="z. B. Auberg"><div class="ff" data-f="kunde"></div></div>
+  <div class="name"><label for="ordner">Tool-Ordner</label><input id="ordner" value="${esc(e.ordner || '')}" placeholder="automatisch: ~/Kieselstein-Tools/&lt;Name&gt;"><div class="hilfe">Hier liegen die Tools dieser Umgebung. Leer lassen passt fast immer.</div></div></div>
   <div id="server">${(e.server || []).map(serverZeile).join('')}</div>
   <div class="ff" data-f="allgemein"></div>
   <button class="still" data-form="dazu" type="button" style="margin-top:10px">+ Server</button>
@@ -323,7 +331,7 @@ function formular(e, zustand) {
   const alt = ${JSON.stringify(e.alt || null).replace(/</g, '\\u003c')};
   const zeilen = () => [...document.querySelectorAll('#server .srv')];
   const wert = (z) => Object.fromEntries([...z.querySelectorAll('[data-feld]')].map((x) => [x.dataset.feld, x.value.trim()]));
-  const entwurf = () => ({ kunde: document.getElementById('kunde').value.trim(), alt, server: zeilen().map(wert) });
+  const entwurf = () => ({ kunde: document.getElementById('kunde').value.trim(), ordner: document.getElementById('ordner').value.trim(), alt, server: zeilen().map(wert) });
   const ergebnis = (z, ok, text) => { const e = z.querySelector('.ergebnis'); e.className = 'ergebnis ' + (ok === null ? '' : ok ? 'ok' : 'nein'); e.textContent = text; };
   document.addEventListener('click', (ev) => {
     const k = ev.target.closest('[data-form]');
@@ -347,6 +355,10 @@ function formular(e, zustand) {
     } else if (was === 'pruefen') {
       ergebnis(z, null, 'prüfe …');
       vs.postMessage({ tun: 'formPruefen', i, server: wert(z) });
+    } else if (was === 'zugang') {
+      if (!wert(z).ssh) { ergebnis(z, false, 'Erst den Rechner eintragen (benutzer@rechner).'); return; }
+      ergebnis(z, null, 'Im Terminal unten einmal das Passwort eingeben …');
+      vs.postMessage({ tun: 'formZugang', i, server: wert(z) });
     } else if (was === 'suchen') {
       ergebnis(z, null, 'suche Kieselstein …');
       vs.postMessage({ tun: 'formSuchen', i, ssh: wert(z).ssh });

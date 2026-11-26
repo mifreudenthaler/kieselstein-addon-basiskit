@@ -27,9 +27,10 @@ function standardAdresse(ssh, port) {
 
 /** Aus einer eingetragenen Umgebung die Werte für das Formular. */
 function formAus(umgebung) {
-  if (!umgebung) return { kunde: '', alt: null, server: [{ stufe: 'test', ssh: '', kieselstein: '/opt/kieselstein', port: 8380, adresse: '' }, { stufe: 'produktion', ssh: '', kieselstein: '/opt/kieselstein', port: 8380, adresse: '' }] };
+  if (!umgebung) return { kunde: '', ordner: '', alt: null, server: [{ stufe: 'test', ssh: '', kieselstein: '/opt/kieselstein', port: 8380, adresse: '' }, { stufe: 'produktion', ssh: '', kieselstein: '/opt/kieselstein', port: 8380, adresse: '' }] };
   return {
     kunde: umgebung.kunde,
+    ordner: umgebung.ordner || '',
     alt: umgebung.kunde,
     server: s.kette(umgebung.server || []).map((v) => {
       const port = portVon(v);
@@ -60,7 +61,8 @@ function pruefe(entwurf, alle) {
 
 /** Der gespeicherte Eintrag aus dem Entwurf (Server in Reihenfolge der Kette). */
 function eintrag(entwurf) {
-  return { kunde: String(entwurf.kunde).trim(), server: s.kette((entwurf.server || []).map((v) => f.eintrag(v))) };
+  const ordner = String(entwurf.ordner || '').trim();
+  return { kunde: String(entwurf.kunde).trim(), ...(ordner ? { ordner } : {}), server: s.kette((entwurf.server || []).map((v) => f.eintrag(v))) };
 }
 
 /** Neue Liste der Umgebungen: Entwurf an der Stelle der alten (oder hinten), andere unverändert. */

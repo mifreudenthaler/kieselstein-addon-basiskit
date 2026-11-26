@@ -18,8 +18,10 @@ Das Basiskit macht es leicht, Zusatzprogramme (Tools) für Kieselstein ERP zu ba
 
 - Editor installieren: VS Code, Cursor oder VSCodium
 - Erweiterung installieren: Befehl oben im Terminal des Editors ausführen
-- Seitenleiste „Kieselstein-Tools" → **Server eintragen**: Test und Produktion (Entwicklung optional), je SSH-Zugang und Kieselstein-Ordner
-- Je Server **Basiskit einrichten** → Tool-Server und Toolbox werden installiert, verbunden und gestartet; ein später eingerichteter Server wird automatisch mit seiner Vorstufe verbunden
+- Seitenleiste „Kieselstein-Tools" → **Neue Umgebung**: Name (Kunde oder Teststand) und die Server Test und Produktion (Entwicklung optional), je Rechner, Kieselstein-Ordner und Port
+- Je Server **Zugang einrichten**: einmal das SSH-Passwort im Terminal eingeben; der Schlüssel dieses Rechners wird hinterlegt (fehlt er, wird er angelegt), danach geht alles ohne Passwort. Das Passwort wird nirgends gespeichert
+- In der Übersicht in der Zeile **Toolbox** mit → das Basiskit auf Test und Produktion bringen → Tool-Server und Toolbox werden installiert, verbunden und gestartet
+- **+ Tool**: ein Tool als ZIP wählen (etwa aus GitLab heruntergeladen). Es landet im Tool-Ordner der Umgebung (Vorgabe `~/Kieselstein-Tools/<Umgebung>`), die alte Fassung bleibt unter `.alt/`; mit → wird es gebaut und auf den Test gebracht, die Kieselstein-Bibliotheken holt die Erweiterung beim ersten Mal selbst
 - Toolbox im Browser öffnen, mit dem Kieselstein-Benutzer anmelden
 - **Neues Tool anlegen**: jedes Tool ist ein eigenes Projekt mit eigenem Git-Repository (Basisschicht als Bibliothek darin), angelegt unter `tools/projekte/` der ersten Stufe
 - Entwickeln im **Live-Modus** (Flamme im Editor): Seiten in rund 2 s, Java in rund 3 s im Browser, die Seite lädt von selbst neu

@@ -38,10 +38,14 @@ class UmgebungenPanel {
     return u.umgebungenAus(this.h.konfig().get('umgebungen'), this.h.serverListe());
   }
 
+  /** Der Tool-Ordner der aktiven Umgebung – nur was dort liegt, gehört zu ihr. */
+  ordner(um = this.umgebung()) {
+    return um ? u.toolOrdner(um, this.h.konfig().get('toolOrdner')) : null;
+  }
+
   projektOrdner() {
-    const eingetragen = (this.h.konfig().get('projektOrdner') || []).map((x) => x.replace(/^~(?=\/|$)/, require('node:os').homedir()));
-    const offen = (vscode.workspace.workspaceFolders || []).map((f) => f.uri.fsPath);
-    return [...new Set([...eingetragen, ...offen, ...offen.map((o) => path.dirname(o))])];
+    const o = this.ordner();
+    return o ? [o] : [];
   }
 
   oeffnen() {
@@ -84,7 +88,7 @@ class UmgebungenPanel {
     const projekte = u.projekteFinden(this.projektOrdner());
     this.projekte = projekte;
     return seite.modell(um, z, projekte, {
-      vergleich: u.vergleich, abstand: u.abstand,
+      vergleich: u.vergleich, abstand: u.abstand, ordner: this.ordner(um),
       toolboxLokal: s.paket(this.k.extensionPath, this.h.basiskitWurzel()),
     });
   }
@@ -141,6 +145,8 @@ class UmgebungenPanel {
         return this.formLoeschen(m.entwurf);
       case 'formPruefen':
         return this.formPruefen(m.i, m.server);
+      case 'formZugang':
+        return this.formZugang(m.i, m.server);
       case 'formSuchen':
         return this.formSuchen(m.i, m.ssh);
       case 'weiter':
@@ -151,6 +157,13 @@ class UmgebungenPanel {
         return this.versionWaehlen(m.tool, m.stufe);
       case 'projekt':
         return this.projektOeffnen(m.tool);
+      case 'ordner': {
+        const o = this.ordner();
+        require('node:fs').mkdirSync(o, { recursive: true });
+        return vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(o));
+      }
+      case 'toolDazu':
+        return this.toolDazu(m.zip);
       case 'link':
         return vscode.env.openExternal(vscode.Uri.parse(m.url));
       default:
@@ -195,9 +208,11 @@ class UmgebungenPanel {
     if (tool === 'toolbox') return this.basiskit(ziel);
     if (nach === 'produktion' && von === 'lokal') throw new Error('In die Produktion nur aus dem Test.');
     const p = this.projekte?.find((x) => x.name === tool);
-    const quelle = von === 'lokal' ? `Lokal (${p ? p.commit + (p.geaendert ? ' mit ungesicherten Änderungen' : '') : '?'})` : s.STUFEN_NAME[von];
+    const stand = !p ? '?' : p.mitGit === false ? `${p.version}${p.herkunft ? ' aus dem ZIP' : ''}${p.geaendert ? ', seither geändert' : ''}` : `${p.commit}${p.geaendert ? ' mit ungesicherten Änderungen' : ''}`;
+    const quelle = von === 'lokal' ? `Lokal (${stand})` : s.STUFEN_NAME[von];
     if (!(await this.rueckfrage(`${tool} aus ${quelle} nach ${this.ziel(nach)} bringen?`, 'Bringen', nach === 'produktion'))) return;
     await this.tun(`${tool} → ${this.ziel(nach)}`, async (melde) => {
+      if (von === 'lokal') await this.bibliothekenSicherstellen(p, melde);
       const war = von === 'lokal' ? await u.bauen(p, null, { melde, umgebung: this.bauUmgebung() }) : await u.holen(this.server(von), `deployments/${tool}.war`, { melde });
       await u.installieren(ziel, war, { anlass: von === 'lokal' ? `aus-lokal-${p.commit}` : `aus-${von}`, melde });
       return `${tool} läuft jetzt in ${this.ziel(nach)} – aus ${quelle}.`;
@@ -247,6 +262,7 @@ class UmgebungenPanel {
     const herkunft = w.art === 'bauen' ? `Commit ${w.commit}` : `${w.quelle.startsWith('archiv/') ? 'Archiv' : 'laufendem Paket'} in ${s.STUFEN_NAME[w.stufe]}`;
     if (!(await this.rueckfrage(`${tool} in ${this.ziel(stufe)} durch den Stand aus ${herkunft} ersetzen?`, 'Ersetzen', stufe === 'produktion'))) return;
     await this.tun(`${tool} in ${this.ziel(stufe)} ← ${herkunft}`, async (melde) => {
+      if (w.art === 'bauen') await this.bibliothekenSicherstellen(p, melde);
       const war = w.art === 'bauen' ? await u.bauen(p, w.commit, { melde, umgebung: this.bauUmgebung() }) : await u.holen(this.server(w.stufe), w.quelle, { melde });
       await u.installieren(this.server(stufe), war, { anlass: w.art === 'bauen' ? `version-${w.commit}` : `version-aus-${w.stufe}`, melde });
       return `${tool} in ${this.ziel(stufe)} läuft jetzt mit dem Stand aus ${herkunft}.`;
@@ -289,6 +305,36 @@ class UmgebungenPanel {
       return;
     }
     await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(p.ordner), { forceNewWindow: true });
+  }
+
+  /** Ein frisch entpacktes Tool hat noch keine Kieselstein-Bibliotheken: vom ersten Server der Umgebung holen. */
+  async bibliothekenSicherstellen(p, melde) {
+    const lib = path.join(p.ordner, '.kieselstein-client', 'lib');
+    if (require('node:fs').existsSync(lib)) return;
+    const erste = s.ersteStufe(this.umgebung().server);
+    if (!erste) throw new Error('Die Umgebung hat keinen Server, von dem die Kieselstein-Bibliotheken kommen könnten.');
+    melde(`${p.name}: Kieselstein-Bibliotheken von ${s.STUFEN_NAME[erste.stufe]} holen (einmalig) …`);
+    const r = await s.clientBibliotheken(erste, lib);
+    melde(`${p.name}: ${r.anzahl} Bibliotheken der Kieselstein-Version ${r.version}`);
+  }
+
+  /** Ein Tool aus einem ZIP (GitLab: Code → Download → zip) in den Ordner der Umgebung holen. */
+  async toolDazu(zip) {
+    const um = this.umgebung();
+    if (!um) return;
+    if (!zip) {
+      const w = await vscode.window.showOpenDialog({
+        title: `Tool für ${um.kunde}: ZIP wählen`, openLabel: 'Tool übernehmen', canSelectMany: false,
+        filters: { 'Tool als ZIP': ['zip'] }, defaultUri: vscode.Uri.file(require('node:os').homedir() + '/Downloads'),
+      });
+      if (!w || !w.length) return;
+      zip = w[0].fsPath;
+    }
+    const ziel = this.ordner(um);
+    const ergebnis = u.zipEntpacken(zip, ziel);
+    const v = ergebnis.vorher;
+    this.melde('ok', `${ergebnis.name} ${ergebnis.version} liegt jetzt in ${um.kunde}${v ? ` (vorher ${v.version || '?'}, die alte Fassung ist unter .alt aufgehoben)` : ''}. Mit → kommt es auf den ${s.STUFEN_NAME[s.ersteStufe(um.server)?.stufe] || 'Server'}.`);
+    this.zeichnen();
   }
 
   bauUmgebung() {
@@ -354,6 +400,38 @@ class UmgebungenPanel {
     } catch (e) {
       this.post({ art: 'serverErgebnis', i, ok: false, text: e.message });
     }
+  }
+
+  /**
+   * Zugang einrichten: Schlüssel dieses Rechners anlegen, falls es keinen gibt, und mit einer einzigen
+   * Passwort-Anmeldung auf dem Server hinterlegen (ssh-copy-id im Terminal). Das Passwort sieht nur das Terminal.
+   */
+  async formZugang(i, server) {
+    const fsx = require('node:fs');
+    const os = require('node:os');
+    // derselbe Ordner, den ssh selbst nimmt (aus dem Benutzerkonto, nicht aus $HOME)
+    const ssh = process.env.KIESELSTEIN_TOOL_SSH_ORDNER || path.join(os.userInfo().homedir, '.ssh'); // Umgebungsvariable nur für Tests
+    const vorhanden = ['id_ed25519', 'id_ecdsa', 'id_rsa'].map((n) => path.join(ssh, n)).find((k) => fsx.existsSync(k + '.pub'));
+    let schluessel = vorhanden;
+    if (!schluessel) {
+      schluessel = path.join(ssh, 'id_ed25519');
+      fsx.mkdirSync(ssh, { recursive: true, mode: 0o700 });
+      require('node:child_process').execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', `kieselstein-tool@${os.hostname()}`, '-f', schluessel]);
+      this.h.ausgabe.appendLine(`✔ Neuer Schlüssel ${schluessel}`);
+    }
+    const t = vscode.window.createTerminal({
+      name: `Zugang ${server.ssh}`,
+      shellPath: 'ssh-copy-id',
+      shellArgs: ['-i', schluessel + '.pub', '-o', 'StrictHostKeyChecking=accept-new', '-o', 'ConnectTimeout=15', server.ssh],
+      message: `Schlüssel für ${server.ssh} hinterlegen. Bitte einmal das Passwort von ${server.ssh} eingeben – danach geht es ohne.`,
+    });
+    t.show();
+    const code = await new Promise((fertig) => {
+      const weg = vscode.window.onDidCloseTerminal((x) => { if (x === t) { weg.dispose(); fertig(x.exitStatus?.code); } });
+    });
+    if (code !== 0) return this.post({ art: 'serverErgebnis', i, ok: false, text: `Hat nicht geklappt (Passwort falsch oder Rechner nicht erreichbar). Noch einmal „Zugang einrichten".` });
+    this.post({ art: 'serverErgebnis', i, ok: null, text: 'Schlüssel hinterlegt – prüfe die Verbindung …' });
+    return this.formPruefen(i, server);
   }
 
   async formSuchen(i, ssh) {

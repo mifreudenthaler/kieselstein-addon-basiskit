@@ -27,7 +27,7 @@ function rechnerName(ssh) {
 /** Prüft die Eingaben; gibt Fehlertexte je Feld zurück (leer = in Ordnung). */
 function pruefeEingaben(e, vorhanden) {
   const fehler = {};
-  if (!s.STUFEN.includes(e.stufe)) fehler.stufe = 'Bitte eine Stufe wählen';
+  if (!s.STUFEN.includes(e.stufe)) fehler.stufe = 'Bitte Entwicklung, Test oder Produktion wählen';
   if (e.ssh && !/^[^\s@]+@[^\s@]+$/.test(e.ssh)) fehler.ssh = 'Als benutzer@rechner, oder leer für diese Maschine';
   if (!e.kieselstein || !e.kieselstein.startsWith('/') && !e.kieselstein.startsWith('~')) fehler.kieselstein = 'Vollständiger Pfad, z. B. /opt/kieselstein';
   const port = Number(e.port);
@@ -63,10 +63,15 @@ async function kieselsteinSuchen(ssh) {
   });
 }
 
+/** Fehlt nur der Schlüssel (oder ist der Rechner unbekannt)? Dann hilft „Zugang einrichten". */
+function zugangFehlt(fehler) {
+  return /Permission denied|Host key verification failed|publickey|password/i.test(String(fehler || ''));
+}
+
 /** Rechner erreichbar? Kieselstein dort? Basiskit schon eingerichtet? */
 async function pruefen(e) {
   const st = await s.stand({ ...eintrag(e), stufe: e.stufe });
-  if (!st.erreichbar) return { ok: false, text: `Rechner nicht erreichbar: ${st.fehler || 'keine Antwort'}` };
+  if (!st.erreichbar) return { ok: false, zugang: zugangFehlt(st.fehler), text: zugangFehlt(st.fehler) ? 'Kein Zugang ohne Passwort – einmal „Zugang einrichten" drücken, dann klappt es.' : `Rechner nicht erreichbar: ${st.fehler || 'keine Antwort'}` };
   if (!st.kieselstein) return { ok: false, text: `Unter ${e.kieselstein} liegt keine Kieselstein-Installation (dist/VERSION.txt fehlt).` };
   return {
     ok: true,
@@ -105,7 +110,7 @@ function html(nonce, csp) {
   <p class="unter">Ein Server der Kette. Standard sind Test und Produktion beim Kunden; Entwicklung ist zusätzlich.</p>
 
   <div class="feld">
-    <label for="stufe">Stufe</label>
+    <label for="stufe">Server</label>
     <select id="stufe">
       <option value="test">Test – hier werden Tools geladen und geprüft</option>
       <option value="produktion">Produktion – Tools kommen nur über „Ausrollen" aus dem Test</option>
@@ -141,7 +146,7 @@ function html(nonce, csp) {
       <summary>Adresse der Toolbox anders angeben</summary>
       <div class="feld" style="margin-top:.6rem">
         <input id="adresse" placeholder="automatisch: http://rechner:port">
-        <div class="hilfe">Nur nötig, wenn die Toolbox unter einem anderen Namen erreichbar ist. Die vorige Stufe muss sie unter dieser Adresse erreichen.</div>
+        <div class="hilfe">Nur nötig, wenn die Toolbox unter einem anderen Namen erreichbar ist. Der vorige Server muss sie unter dieser Adresse erreichen.</div>
       </div>
     </details>
   </div>
@@ -185,4 +190,4 @@ function html(nonce, csp) {
 </body></html>`;
 }
 
-module.exports = { portAusVersatz, versatzAusPort, pruefeEingaben, eintrag, kieselsteinSuchen, pruefen, html };
+module.exports = { zugangFehlt, portAusVersatz, versatzAusPort, pruefeEingaben, eintrag, kieselsteinSuchen, pruefen, html };

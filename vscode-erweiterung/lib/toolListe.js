@@ -1,8 +1,9 @@
 'use strict';
 /*
- * Seitenleiste „Tools": alle Tools – die Projekte auf dieser Maschine und was in der aktiven
- * Umgebung läuft –, je Zeile kurz, in welcher Stufe es läuft. Ein Klick öffnet die Detailseite.
- * Der Stand kommt von den Servern; nach „Neu laden" oder einem Wechsel der Umgebung frisch.
+ * Seitenleiste: oben die Umgebungen (die aktive mit Haken, Klick wechselt und öffnet die Übersicht),
+ * darunter die Tools der aktiven Umgebung – je Zeile kurz, auf welchem Server es läuft. Ein Klick
+ * auf ein Tool öffnet die Detailseite. Der Stand kommt von den Servern; nach „Neu laden" oder einem
+ * Wechsel der Umgebung frisch. Gepflegt wird nichts hier, sondern in der Übersicht.
  */
 const vscode = require('vscode');
 const s = require('./server');
@@ -11,7 +12,7 @@ const u = require('./umgebungen');
 const KURZ = { entwicklung: 'E', test: 'T', produktion: 'P' };
 
 class ToolListe {
-  /** @param h { umgebung(): {kunde, server} | null, projekte(): [...] } */
+  /** @param h { umgebung(): {kunde, server} | null, umgebungen(): [{kunde}], projekte(): [...] } */
   constructor(h) {
     this.h = h;
     this.aenderung = new vscode.EventEmitter();
@@ -37,17 +38,49 @@ class ToolListe {
   }
 
   async getChildren(knoten) {
-    if (knoten) return [];
+    if (!knoten) {
+      const alle = this.h.umgebungen ? this.h.umgebungen() : [];
+      if (!alle.length) return []; // dann zeigt VS Code den Willkommenstext
+      return [{ art: 'gruppe', was: 'umgebungen' }, { art: 'gruppe', was: 'tools' }];
+    }
+    if (knoten.art === 'gruppe' && knoten.was === 'umgebungen') {
+      const aktiv = this.h.umgebung()?.kunde;
+      return [...this.h.umgebungen().map((x) => ({ art: 'umgebung', kunde: x.kunde, aktiv: x.kunde === aktiv, server: x.server })), { art: 'neu', was: 'umgebung' }];
+    }
+    if (knoten.art !== 'gruppe') return [];
     const um = this.h.umgebung();
+    if (!um) return [];
     const z = await this.laden();
     const projekte = this.h.projekte();
     const namen = new Set(projekte.map((p) => p.name));
     for (const st of z.values()) for (const n of Object.keys(st.tools || {})) if (n !== 'toolbox') namen.add(n);
     const liste = [{ name: 'toolbox', toolbox: true }, ...[...namen].sort().map((name) => ({ name }))];
-    return liste.map((a) => ({ ...a, projekt: projekte.find((p) => p.name === a.name) || null, umgebung: um, zustaende: z }));
+    return [...liste.map((a) => ({ ...a, art: 'tool', projekt: projekte.find((p) => p.name === a.name) || null, umgebung: um, zustaende: z })), { art: 'neu', was: 'tool' }];
   }
 
   getTreeItem(a) {
+    if (a.art === 'gruppe') {
+      const um = this.h.umgebung();
+      const t = new vscode.TreeItem(a.was === 'umgebungen' ? 'Umgebungen' : `Tools${um ? ` von ${um.kunde}` : ''}`, vscode.TreeItemCollapsibleState.Expanded);
+      t.contextValue = `gruppe-${a.was}`;
+      return t;
+    }
+    if (a.art === 'umgebung') {
+      const t = new vscode.TreeItem(a.kunde, vscode.TreeItemCollapsibleState.None);
+      t.description = a.aktiv ? 'aktiv' : '';
+      t.iconPath = new vscode.ThemeIcon(a.aktiv ? 'pass-filled' : 'circle-large-outline', a.aktiv ? new vscode.ThemeColor('testing.iconPassed') : undefined);
+      t.tooltip = `${a.kunde}: ${(a.server || []).map((v) => `${s.STUFEN_NAME[v.stufe]} ${v.ssh || 'diese Maschine'}`).join(' · ')}\nKlick: ${a.aktiv ? 'Übersicht öffnen' : 'zu dieser Umgebung wechseln'}`;
+      t.command = { command: 'kieselsteinTool.umgebungAktivieren', title: 'Umgebung wählen', arguments: [a.kunde] };
+      t.contextValue = 'umgebung';
+      return t;
+    }
+    if (a.art === 'neu') {
+      const t = new vscode.TreeItem(a.was === 'tool' ? 'Tool aus ZIP holen …' : 'Neue Umgebung …', vscode.TreeItemCollapsibleState.None);
+      t.iconPath = new vscode.ThemeIcon('add');
+      t.command = { command: a.was === 'tool' ? 'kieselsteinTool.toolDazu' : 'kieselsteinTool.umgebungNeu', title: t.label };
+      t.contextValue = 'neu';
+      return t;
+    }
     const t = new vscode.TreeItem(a.toolbox ? 'Toolbox' : a.name, vscode.TreeItemCollapsibleState.None);
     const teile = [];
     const lokalGibts = a.umgebung && !a.umgebung.server.some((x) => x.stufe === 'entwicklung');

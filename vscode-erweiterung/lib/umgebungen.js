@@ -13,6 +13,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const crypto = require('node:crypto');
 const { spawn, execFileSync } = require('node:child_process');
 const s = require('./server');
 
@@ -128,7 +129,12 @@ function projekteFinden(ordnerListe) {
     if (!o || !fs.existsSync(o)) continue;
     const kandidaten = [o];
     try {
-      for (const d of fs.readdirSync(o, { withFileTypes: true })) if (d.isDirectory() && !d.name.startsWith('.')) kandidaten.push(path.join(o, d.name));
+      for (const d of fs.readdirSync(o, { withFileTypes: true })) {
+        if (d.name.startsWith('.')) continue;
+        const k = path.join(o, d.name);
+        // auch verknüpfte Ordner (z. B. ein Repo, das woanders liegt)
+        if (d.isDirectory() || (d.isSymbolicLink() && fs.statSync(k, { throwIfNoEntry: false })?.isDirectory())) kandidaten.push(k);
+      }
     } catch { /* nicht lesbar */ }
     for (const k of kandidaten) {
       if (!istProjekt(k)) continue;
@@ -153,8 +159,11 @@ function projekt(ordner) {
     const [h, t, ...rest] = l.split('|');
     return { commit: h, zeit: Number(t) * 1000, text: rest.join('|') };
   });
+  // Aus einem ZIP geholt (ohne Git): Herkunft und Prüfsumme beim Entpacken, „geändert" = Dateien seither anders
+  const herkunft = mitGit ? null : herkunftLesen(ordner);
+  const zipGeaendert = Boolean(herkunft && herkunft.pruefsumme && herkunft.pruefsumme !== pruefsumme(ordner));
   return {
-    name: datei.replace(/\.war$/, ''), datei, ordner, version, commit, geaendert, log, mitGit,
+    name: datei.replace(/\.war$/, ''), datei, ordner, version, commit, geaendert: mitGit ? geaendert : zipGeaendert, log, mitGit, herkunft,
     kennung: gradle.includes('commit:'), // schreibt der Bau den Commit ins Paket?
   };
 }
@@ -163,7 +172,14 @@ function projekt(ordner) {
  * Wie steht ein Server-Commit zum lokalen Stand? gleich, aelter (im Verlauf vor HEAD), neuer
  * (HEAD liegt davor), anders (abgezweigt) oder unbekannt (nicht in diesem Repo, oder ohne Kennung).
  */
-function vergleich(p, commit) {
+function vergleich(p, commit, version) {
+  // ohne Git (aus einem ZIP): nur die Versionsnummer zählt
+  if (p && p.mitGit === false) {
+    if (!version || !p.version) return 'unbekannt';
+    const v = versionVergleich(version, p.version);
+    if (v === 0) return p.geaendert ? 'aehnlich' : 'gleich';
+    return v < 0 ? 'aelter' : 'neuer';
+  }
   if (!p || !p.commit || !commit) return 'unbekannt';
   const c = commit.replace(/\+$/, '');
   const dreckig = commit.endsWith('+');
@@ -175,6 +191,101 @@ function vergleich(p, commit) {
   if (vor(c, 'HEAD')) return 'aelter';
   if (vor('HEAD', c)) return 'neuer';
   return 'anders';
+}
+
+/** 1.2.10 gegen 1.2.9: -1, 0, 1 (Ziffernfolgen als Zahlen, Rest als Text). */
+function versionVergleich(a, b) {
+  const t = (v) => String(v).split(/[.\-+]/);
+  const x = t(a);
+  const y = t(b);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    const p = x[i] ?? '0';
+    const q = y[i] ?? '0';
+    const n = /^\d+$/.test(p) && /^\d+$/.test(q) ? Number(p) - Number(q) : p.localeCompare(q);
+    if (n) return n < 0 ? -1 : 1;
+  }
+  return 0;
+}
+
+// ---------------------------------------------------------------- Tools aus einem ZIP
+
+const HERKUNFT = '.kieselstein-tool.json';
+const OHNE = new Set(['build', '.gradle', '.kieselstein-client', '.git', HERKUNFT, '.idea', '.vscode', 'node_modules']);
+
+/** Prüfsumme über alle Quelldateien (ohne Bau, Bibliotheken, Herkunft) – erkennt eigene Änderungen. */
+function pruefsumme(ordner) {
+  const h = crypto.createHash('sha256');
+  const gehen = (o, rel) => {
+    for (const d of fs.readdirSync(o, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      if (!rel && OHNE.has(d.name)) continue;
+      const voll = path.join(o, d.name);
+      const r = rel ? `${rel}/${d.name}` : d.name;
+      if (d.isDirectory()) gehen(voll, r);
+      else if (d.isFile()) { h.update(r); h.update('\0'); h.update(fs.readFileSync(voll)); h.update('\0'); }
+    }
+  };
+  gehen(ordner, '');
+  return h.digest('hex').slice(0, 16);
+}
+
+function herkunftLesen(ordner) {
+  try { return JSON.parse(fs.readFileSync(path.join(ordner, HERKUNFT), 'utf8')); } catch { return null; }
+}
+
+/** Den Projektordner in einem entpackten ZIP finden: oben oder eine Ebene darunter (GitLab: name-main-<sha>/). */
+function projektImZip(wurzel) {
+  if (istProjekt(wurzel)) return wurzel;
+  const unten = fs.readdirSync(wurzel, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith('__MACOSX')).map((d) => path.join(wurzel, d.name));
+  return unten.find(istProjekt) || null;
+}
+
+/**
+ * Ein Tool aus einem ZIP (etwa „Download → zip" in GitLab) in den Ordner der Umgebung legen.
+ * Gibt es das Tool dort schon, wandert der bisherige Ordner nach .alt/<name>-<zeit> – nichts geht verloren;
+ * die Kieselstein-Bibliotheken des alten Ordners werden übernommen. Ein Git-Repo wird nie ersetzt.
+ * @returns { name, ordner, version, vorher: { version, alt } | null }
+ */
+function zipEntpacken(zip, zielOrdner, { jetzt = new Date() } = {}) {
+  if (!fs.existsSync(zip)) throw new Error(`${zip} gibt es nicht.`);
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ks-zip-'));
+  try {
+    try {
+      execFileSync('unzip', ['-q', zip, '-d', tmp], { stdio: ['ignore', 'ignore', 'pipe'] });
+    } catch (e) {
+      throw new Error(`${path.basename(zip)} lässt sich nicht entpacken – ist es ein ZIP? ${String(e.stderr || '').trim()}`);
+    }
+    const quelle = projektImZip(tmp);
+    if (!quelle) throw new Error(`In ${path.basename(zip)} steckt kein Kieselstein-Tool (build.gradle und src/main/resources/tool.properties fehlen).`);
+    const p = projekt(quelle);
+    if (!p) throw new Error(`${path.basename(zip)} ist die Vorlage oder die Toolbox, kein Tool.`);
+    const commit = (/-([0-9a-f]{40})$/.exec(path.basename(quelle)) || [])[1] || '';
+    fs.mkdirSync(zielOrdner, { recursive: true });
+    const ziel = path.join(zielOrdner, p.name);
+    let vorher = null;
+    if (fs.existsSync(ziel)) {
+      const real = fs.realpathSync(ziel);
+      if (fs.existsSync(path.join(real, '.git'))) throw new Error(`${p.name} ist in diesem Ordner ein Git-Projekt (${real}) – das ersetzt ein ZIP nicht. Dort mit Git aktualisieren.`);
+      const altVersion = istProjekt(ziel) ? projekt(ziel)?.version : null;
+      const marke = jetzt.toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-');
+      const alt = path.join(zielOrdner, '.alt', `${p.name}-${altVersion || 'alt'}-${marke}`);
+      fs.mkdirSync(path.dirname(alt), { recursive: true });
+      fs.renameSync(ziel, alt);
+      vorher = { version: altVersion, alt };
+    }
+    fs.cpSync(quelle, ziel, { recursive: true });
+    // gradlew muss ausführbar bleiben (manche ZIP-Werkzeuge verlieren das Recht)
+    const gw = path.join(ziel, 'gradlew');
+    if (fs.existsSync(gw)) fs.chmodSync(gw, 0o755);
+    if (vorher && fs.existsSync(path.join(vorher.alt, '.kieselstein-client'))) {
+      fs.cpSync(path.join(vorher.alt, '.kieselstein-client'), path.join(ziel, '.kieselstein-client'), { recursive: true });
+    }
+    fs.writeFileSync(path.join(ziel, HERKUNFT), JSON.stringify({
+      zip: path.basename(zip), commit: commit.slice(0, 7), geholt: jetzt.toISOString(), version: p.version, pruefsumme: pruefsumme(ziel),
+    }, null, 2) + '\n');
+    return { name: p.name, ordner: ziel, version: p.version, vorher };
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 }
 
 /** Wie viele Commits liegt c hinter HEAD? */
@@ -218,7 +329,7 @@ async function bauen(p, commit, { melde = () => {}, umgebung = {} } = {}) {
     ordner = arbeitsordner;
   }
   try {
-    melde(`${p.name}: bauen (${commit || p.commit}${!commit && p.geaendert ? ' mit lokalen Änderungen' : ''}) …`);
+    melde(`${p.name}: bauen (${commit || p.commit || p.version}${!commit && p.geaendert ? ' mit lokalen Änderungen' : ''}) …`);
     await lauf('./gradlew', ['war', '-q', '--console=plain'], ordner, melde, umgebung);
     const war = path.join(ordner, 'build', 'libs', p.datei);
     if (!fs.existsSync(war)) throw new Error(`Nach dem Bau fehlt ${war}`);
@@ -243,7 +354,7 @@ async function holen(server, quelle, { melde = () => {} } = {}) {
     return lokal;
   }
   await new Promise((fertig, scheitern) => {
-    const p = spawn('scp', ['-q', '-o', 'BatchMode=yes', `${server.ssh}:${entfernt}`, lokal]);
+    const p = spawn('scp', ['-q', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=accept-new', `${server.ssh}:${entfernt}`, lokal]);
     let f = '';
     p.stderr.on('data', (b) => { f += b; });
     p.on('error', scheitern);
@@ -266,7 +377,7 @@ async function installieren(server, war, { anlass = 'tausch', sekunden = 180, me
   if (!st.installiert) throw new Error(`Auf ${NAME[server.stufe]} ist das Basiskit nicht eingerichtet.`);
   if (st.alt) throw new Error(`${NAME[server.stufe]} ist noch nicht auf Basiskit 0.3 umgezogen (Ordner addons statt tools) – erst umziehen.`);
   if (st.stufe && st.stufe !== server.stufe) {
-    throw new Error(`Der Tool-Server unter ${server.kieselstein} meldet die Stufe „${st.stufe}", eingetragen ist „${server.stufe}" – bitte die Umgebung prüfen.`);
+    throw new Error(`Der Tool-Server unter ${server.kieselstein} meldet sich als „${st.stufe}", eingetragen ist „${server.stufe}" – bitte die Umgebung prüfen.`);
   }
   if (st.tools[name.replace(/\.war$/, '')]?.zustand === 'live') throw new Error(`${name} läuft dort im Live-Modus – erst beenden.`);
   const marke = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '').replace(/^(\d{8})(\d{4})$/, '$1-$2');
@@ -300,11 +411,20 @@ async function installieren(server, war, { anlass = 'tausch', sekunden = 180, me
 function umgebungenAus(eintraege, serverListe) {
   const liste = (Array.isArray(eintraege) ? eintraege : [])
     .filter((u) => u && u.kunde && Array.isArray(u.server))
-    .map((u) => ({ kunde: String(u.kunde), server: s.kette(u.server.filter((x) => x && STUFEN.includes(x.stufe) && x.kieselstein)) }));
+    .map((u) => ({ kunde: String(u.kunde), ...(u.ordner ? { ordner: String(u.ordner) } : {}), server: s.kette(u.server.filter((x) => x && STUFEN.includes(x.stufe) && x.kieselstein)) }));
   if (!liste.length && Array.isArray(serverListe) && serverListe.length) liste.push({ kunde: 'Eigene Kette', server: s.kette(serverListe), ausServerliste: true });
   return liste;
 }
 
+/** Der Tool-Ordner einer Umgebung: eingetragen, sonst <basis>/<Name> (Vorgabe ~/Kieselstein-Tools/<Name>). */
+function toolOrdner(umgebung, basis) {
+  const heim = (x) => String(x).replace(/^~(?=\/|$)/, os.homedir());
+  if (umgebung.ordner) return heim(umgebung.ordner);
+  const name = String(umgebung.kunde).replace(/[\/\\:*?"<>|]+/g, '-').trim() || 'Umgebung';
+  return path.join(heim(basis || '~/Kieselstein-Tools'), name);
+}
+
 module.exports = {
-  zustandsBefehl, zustandLesen, zustand, projekteFinden, projekt, vergleich, abstand, bauen, holen, installieren, umgebungenAus,
+  zustandsBefehl, zustandLesen, zustand, projekteFinden, projekt, vergleich, versionVergleich, abstand, bauen, holen, installieren, umgebungenAus,
+  zipEntpacken, pruefsumme, toolOrdner,
 };

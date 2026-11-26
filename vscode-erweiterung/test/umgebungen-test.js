@@ -94,7 +94,7 @@ fall('nicht erreichbarer Server: keine Knöpfe, Zelle rot', () => {
 fall('Server meldet eine andere Stufe als eingetragen: gesperrt', () => {
   const z = new Map([['test', { ...zustand({}), stufe: 'produktion' }]]);
   const m = seite.modell({ kunde: 'X', server: [umgebung.server[0]] }, z, [projekt], hilfe('gleich'));
-  assert.match(m.zeilen.find((x) => x.name === 'versand').uebergaenge[0].gesperrt, /Stufe/);
+  assert.match(m.zeilen.find((x) => x.name === 'versand').uebergaenge[0].gesperrt, /meldet sich als/);
 });
 
 fall('Toolbox: Basiskit der Erweiterung in jede Stufe, auch hinter einer gleichen', () => {
@@ -162,6 +162,51 @@ fall('Entwurf übernehmen: an alter Stelle, umbenannt, neu hinten, entfernen', (
   const dazu = pf.uebernehmen(liste, { kunde: 'MTE', alt: null, server: [{ stufe: 'test', ssh: '', kieselstein: '/opt/kieselstein', port: 8280, adresse: '' }] });
   assert.deepEqual(dazu.map((x) => x.kunde), ['Auberg', 'BGtech', 'MTE']);
   assert.deepEqual(pf.entfernen(liste, 'Auberg').map((x) => x.kunde), ['BGtech']);
+});
+
+fall('Versionen vergleichen, Tool-Ordner je Umgebung', () => {
+  assert.equal(u.versionVergleich('0.1.10', '0.1.9'), 1);
+  assert.equal(u.versionVergleich('0.2', '0.2.0'), 0);
+  assert.equal(u.versionVergleich('1.0.0', '1.0.1'), -1);
+  assert.equal(u.toolOrdner({ kunde: 'Auberg' }, '/basis'), '/basis/Auberg');
+  assert.equal(u.toolOrdner({ kunde: 'A/B' }, '/basis'), '/basis/A-B');
+  assert.equal(u.toolOrdner({ kunde: 'X', ordner: '/eigen' }, '/basis'), '/eigen');
+});
+
+fall('Tool aus einem GitLab-ZIP: entpacken, Herkunft, Änderung erkennen, ersetzen mit Sicherung', () => {
+  const fs = require('node:fs'); const os = require('node:os'); const path = require('node:path'); const { execFileSync } = require('node:child_process');
+  const repo = '/srv/repos/kieselstein-tool-shopify-import';
+  if (!fs.existsSync(repo)) return;
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ks-ziptest-'));
+  const sha = execFileSync('git', ['-C', repo, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+  const zip = path.join(tmp, 'kieselstein-tool-shopify-import-main.zip');
+  execFileSync('git', ['-C', repo, 'archive', '--format=zip', `--prefix=kieselstein-tool-shopify-import-main-${sha}/`, '-o', zip, 'HEAD']);
+  const ziel = path.join(tmp, 'Auberg');
+  const e = u.zipEntpacken(zip, ziel);
+  assert.equal(e.name, 'shopify-import');
+  assert.equal(e.vorher, null);
+  let p = u.projekteFinden([ziel])[0];
+  assert.equal(p.mitGit, false);
+  assert.equal(p.herkunft.commit, sha.slice(0, 7));
+  assert.equal(p.geaendert, false);
+  assert.equal(u.vergleich(p, '', p.version), 'gleich');
+  assert.equal(u.vergleich(p, 'abc1234', '0.0.1'), 'aelter');
+  fs.appendFileSync(path.join(p.ordner, 'README.md'), '\nlokal geändert\n');
+  p = u.projekteFinden([ziel])[0];
+  assert.equal(p.geaendert, true);
+  assert.equal(u.vergleich(p, '', p.version), 'aehnlich');
+  fs.mkdirSync(path.join(p.ordner, '.kieselstein-client', 'lib'), { recursive: true });
+  const zweit = u.zipEntpacken(zip, ziel);
+  assert.ok(zweit.vorher && fs.existsSync(zweit.vorher.alt), 'alte Fassung aufgehoben');
+  assert.ok(fs.existsSync(path.join(zweit.ordner, '.kieselstein-client', 'lib')), 'Bibliotheken übernommen');
+  assert.equal(u.projekteFinden([ziel])[0].geaendert, false);
+  assert.ok(fs.statSync(path.join(zweit.ordner, 'gradlew')).mode & 0o100);
+  // Git-Projekte (verknüpft) werden nie ersetzt
+  const g = path.join(tmp, 'Git'); fs.mkdirSync(g); fs.symlinkSync(repo, path.join(g, 'shopify-import'));
+  assert.equal(u.projekteFinden([g])[0].mitGit, true);
+  assert.throws(() => u.zipEntpacken(zip, g), /Git-Projekt/);
+  assert.throws(() => u.zipEntpacken(path.join(tmp, 'fehlt.zip'), ziel), /gibt es nicht/);
+  fs.rmSync(tmp, { recursive: true, force: true });
 });
 
 console.log(`${n} Fälle grün`);

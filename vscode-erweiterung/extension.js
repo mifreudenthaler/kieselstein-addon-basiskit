@@ -794,7 +794,7 @@ async function umgebungWaehlen(name) {
     name = w.name;
   }
   await kontext.globalState.update('kieselsteinTool.aktiveUmgebung', name || undefined);
-  if (baum) baum.title = `Tools${name ? ' · ' + name : ''}`;
+  if (baum) baum.title = 'Tools';
   ansicht.neuLaden();
   await aktualisieren();
 }
@@ -836,11 +836,12 @@ function activate(k) {
       return u ? { kunde: u.kunde, server: s.kette(serverListe()) } : (serverListe().length ? { kunde: 'Eigene Serverliste', server: s.kette(serverListe()) } : null);
     },
     projekte: () => (umgebungenRef ? umgebungenRef.projekteJetzt() : []),
+    umgebungen: () => (umgebungenRef ? umgebungenRef.umgebungen().filter((x) => !x.ausServerliste) : []),
   });
   const neuLadenAlt = ansicht.neuLaden.bind(ansicht);
   ansicht.neuLaden = () => { neuLadenAlt(); liste.neuLaden(); };
   baum = vscode.window.createTreeView('kieselsteinTool.server', { treeDataProvider: liste });
-  baum.title = `Tools${aktiveUmgebung() ? ' · ' + aktiveUmgebung().kunde : ''}`;
+  baum.title = 'Tools';
   baum.onDidChangeVisibility((e) => { if (e.visible) ansicht.neuLaden(); });
   k.subscriptions.push(baum);
   einstellungenUmziehen().catch((e) => ausgabe.appendLine(`Einstellungen umziehen: ${e.message}`)).finally(() => aktualisieren().catch(() => {}));
@@ -885,6 +886,14 @@ function activate(k) {
     'kieselsteinTool.basisAktualisieren': basisAktualisieren,
     'kieselsteinTool.umgebungen': () => umgebungen.oeffnen(),
     'kieselsteinTool.umgebungWaehlen': () => umgebungWaehlen(),
+    'kieselsteinTool.umgebungAktivieren': async (name) => {
+      if (aktiveUmgebung()?.kunde !== name) await umgebungWaehlen(name);
+      umgebungen.aktiv = name;
+      umgebungen.meldungen = [];
+      umgebungen.oeffnen();
+    },
+    'kieselsteinTool.umgebungNeu': () => { umgebungen.oeffnen(); return umgebungen.nachricht({ tun: 'eintragen' }); },
+    'kieselsteinTool.toolDazu': () => { umgebungen.oeffnen(); return umgebungen.nachricht({ tun: 'toolDazu' }); },
     'kieselsteinTool.toolDetail': (name) => detail.oeffnen(name),
     'kieselsteinTool.projektOeffnen': (name) => umgebungen.projektOeffnen(typeof name === 'string' ? name : name?.tool?.name || name?.p?.name),
   };
