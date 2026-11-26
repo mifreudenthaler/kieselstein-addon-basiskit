@@ -324,11 +324,14 @@ function serverFormular(knoten) {
   });
 }
 
+// Umgebungen und ihre Server pflegt man an einer Stelle: im Fenster „Tool-Umgebungen".
 async function serverEintragen() {
+  if (aktiveUmgebung() || !eigeneServer().length) { umgebungenRef.oeffnen(); return umgebungenRef.nachricht({ tun: aktiveUmgebung() ? 'bearbeiten' : 'eintragen' }); }
   return serverFormular(null);
 }
 
 async function serverBearbeiten(knoten) {
+  if (aktiveUmgebung()) { umgebungenRef.oeffnen(); return umgebungenRef.nachricht({ tun: 'bearbeiten' }); }
   if (knoten?.srv) return serverFormular(knoten);
   return null;
 }
@@ -804,8 +807,8 @@ async function aktualisieren() {
   const nr = ++abfrage;
   const erste = s.ersteStufe(serverListe());
   if (!erste) {
-    leiste.text = '$(server) Kieselstein: Server eintragen';
-    leiste.command = 'kieselsteinTool.serverEintragen';
+    leiste.text = '$(server) Kieselstein: Umgebung eintragen';
+    leiste.command = 'kieselsteinTool.umgebungen';
     return;
   }
   const st = await s.stand(erste);

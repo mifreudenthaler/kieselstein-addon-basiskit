@@ -167,9 +167,10 @@ function html(zustand, { nonce = '', csp = '' } = {}) {
   const m = zustand.modell;
   const kopf = `<div class="kopf"><h1>Tool-Umgebungen</h1>
     <div class="kunden">${zustand.kunden.map((k) => `<button class="kunde${k === zustand.aktiv ? ' an' : ''}" data-tun="kunde" data-kunde="${esc(k)}">${esc(k)}</button>`).join('')}
-      <button class="kunde neu" data-tun="eintragen">+ Umgebung</button>${zustand.kunden.length ? '<button class="kunde neu" data-tun="bearbeiten" title="Server der Umgebungen bearbeiten (Einstellungen)">Bearbeiten</button>' : ''}</div>
+      <button class="kunde neu" data-tun="eintragen">+ Umgebung</button>${m && !m.ausServerliste ? `<button class="kunde neu" data-tun="bearbeiten" title="Name und Server von ${esc(m.kunde)} ändern">${esc(m.kunde)} bearbeiten</button>` : ''}</div>
     <span class="geprueft">${zustand.laedt ? '<span class="dreher"></span> prüfe die Server …' : m ? `live geprüft <b>${uhr(Math.max(...m.spalten.map((x) => x.geprueft || 0)))}</b> · ${m.spalten.filter((x) => x.stufe !== 'lokal' && x.erreichbar).length} von ${m.spalten.length - 1} Servern erreichbar` : ''}
       <button class="still" data-tun="neu" title="Neu prüfen" ${zustand.laedt || zustand.laeuft ? 'disabled' : ''}>↻ Neu prüfen</button></span></div>`;
+  if (zustand.bearbeiten) return seiteHtml(formular(zustand.bearbeiten, zustand).replace('__NONCE__', nonce), nonce, csp);
   const leer = !zustand.kunden.length
     ? `<div class="leer-hinweis"><p>Noch keine Umgebung eingetragen.</p><p>Eine Umgebung ist ein Kunde mit seinen Servern (Test, Produktion, auf Wunsch Entwicklung). Die Erweiterung zeigt, was dort läuft, und bringt Pakete hin – sie stellt an den Servern sonst nichts um.</p><button class="haupt" data-tun="eintragen">Umgebung eintragen</button></div>` : '';
   const laeuft = zustand.laeuft ? `<div class="laeuft"><span class="dreher"></span>${esc(zustand.laeuft)}</div>` : '';
@@ -192,8 +193,12 @@ function html(zustand, { nonce = '', csp = '' } = {}) {
       <table>${kopfzeile}${sonst.map(reihe).join('')}</table></details>` : '';
     tabelle = `<table>${kopfzeile}${hier.map(reihe).join('')}</table>${weitere}
       <div class="legende"><span><i class="p halt"></i>gleicher Stand wie Lokal</span><span><i class="p knapp"></i>anderer Stand, startet oder ohne Kennung</span><span><i class="p weg"></i>Fehler oder nicht erreichbar</span><span><i class="p leer"></i>nicht installiert</span></div>
-      <p class="notiz"><b>→</b> bringt den Stand von links nach rechts; das laufende Paket kommt vorher ins Archiv am Server. <b>←</b> holt ein Paket von rechts zurück, etwa um einen Produktionsstand im Test nachzustellen. Ein Klick auf eine Zelle wählt eine bestimmte Version: ein Commit aus dem Projekt, ein Paket aus dem Archiv oder aus einer anderen Stufe. In die Produktion kommt nur, was im Test läuft.${m.ausServerliste ? ' <b>Diese Umgebung ist die bisherige Serverliste</b> – „+ Umgebung" legt sie mit Kundennamen an.' : ''}</p>`;
+      <p class="notiz"><b>→</b> bringt den Stand von links nach rechts; das laufende Paket kommt vorher ins Archiv am Server. <b>←</b> holt ein Paket von rechts zurück, etwa um einen Produktionsstand im Test nachzustellen. Ein Klick auf eine Zelle wählt eine bestimmte Version: ein Commit aus dem Projekt, ein Paket aus dem Archiv oder aus einer anderen Stufe. In die Produktion kommt nur, was im Test läuft.${m.ausServerliste ? ' <b>Diese Umgebung ist die bisherige Serverliste</b> – <a href="#" data-tun="uebernehmen">als Umgebung mit Kundennamen anlegen</a>.' : ''}</p>`;
   }
+  return seiteHtml(`${kopf}${laeuft}${meldungen}${leer}${tabelle}`, nonce, csp);
+}
+
+function seiteHtml(inhalt, nonce, csp) {
   return `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${csp} 'unsafe-inline'; script-src 'nonce-${nonce}';">
 <style>
@@ -249,7 +254,24 @@ td.zelle.wahl:hover{background:var(--vscode-list-hoverBackground)}
 .leer-hinweis{max-width:640px;line-height:1.5}
 details.weitere{margin-top:14px}
 details.weitere summary{cursor:pointer;color:var(--vscode-descriptionForeground);padding:6px 0}
-</style></head><body>${kopf}${laeuft}${meldungen}${leer}${tabelle}
+.form{max-width:980px}
+.form h1{margin-bottom:4px}
+.form .unter{color:var(--vscode-descriptionForeground);margin:0 0 18px;max-width:760px;line-height:1.5}
+.form label{display:block;font-weight:600;margin-bottom:4px}
+.form input,.form select{width:100%;box-sizing:border-box;padding:5px 7px;background:var(--vscode-input-background);color:var(--vscode-input-foreground);border:1px solid var(--vscode-input-border,var(--vscode-widget-border));border-radius:2px;font:inherit}
+.form .name{max-width:360px;margin-bottom:20px}
+.srv{display:grid;grid-template-columns:130px 1fr 1.7fr 80px 1.2fr;gap:10px;align-items:start;padding:12px 0;border-top:1px solid var(--vscode-panel-border)}
+.srv .knopfzeile{grid-column:1/-1;display:flex;gap:8px;align-items:center}
+.srv .ergebnis{font-size:.9em;color:var(--vscode-descriptionForeground)}
+.srv .ergebnis.ok{color:var(--vscode-testing-iconPassed,#1F9D55)}
+.srv .ergebnis.nein{color:var(--vscode-errorForeground)}
+.ff{color:var(--vscode-errorForeground);font-size:.85em;margin-top:3px;min-height:0}
+.hilfe{color:var(--vscode-descriptionForeground);font-size:.85em;margin-top:3px}
+.fuss{display:flex;gap:8px;align-items:center;margin-top:18px;padding-top:14px;border-top:1px solid var(--vscode-panel-border)}
+.fuss .rechts{margin-left:auto}
+.gefahr{background:transparent;color:var(--vscode-errorForeground)}
+.ordner{display:flex;gap:6px}
+</style></head><body>${inhalt}
 <script nonce="${nonce}">
 const vs = typeof acquireVsCodeApi === 'function' ? acquireVsCodeApi() : { postMessage: (m) => console.log('nachricht', JSON.stringify(m)) };
 document.addEventListener('click', (e) => {
@@ -259,6 +281,100 @@ document.addEventListener('click', (e) => {
   vs.postMessage({ ...el.dataset });
 });
 </script></body></html>`;
+}
+
+const STUFEN_WAHL = [['test', 'Test'], ['produktion', 'Produktion'], ['entwicklung', 'Entwicklung']];
+
+function serverZeile(v, i) {
+  const wahl = STUFEN_WAHL.map(([w, n]) => `<option value="${w}"${v.stufe === w ? ' selected' : ''}>${n}</option>`).join('');
+  return `<div class="srv" data-i="${i}">
+    <div><label>Stufe</label><select data-feld="stufe">${wahl}</select><div class="ff" data-f="stufe"></div></div>
+    <div><label>Rechner</label><input data-feld="ssh" value="${esc(v.ssh)}" placeholder="leer = diese Maschine"><div class="hilfe">benutzer@rechner (SSH)</div><div class="ff" data-f="ssh"></div></div>
+    <div><label>Kieselstein-Ordner</label><div class="ordner"><input data-feld="kieselstein" value="${esc(v.kieselstein)}" list="gef-${i}" placeholder="/opt/kieselstein"><button class="still" data-form="suchen" type="button">Suchen</button></div><datalist id="gef-${i}"></datalist><div class="ff" data-f="kieselstein"></div></div>
+    <div><label>Port</label><input data-feld="port" value="${esc(v.port)}" inputmode="numeric"><div class="ff" data-f="port"></div></div>
+    <div><label>Adresse der Toolbox</label><input data-feld="adresse" value="${esc(v.adresse)}" placeholder="automatisch: http://rechner:port"><div class="hilfe">nur wenn sie anders erreichbar ist</div></div>
+    <div class="knopfzeile"><button class="still" data-form="pruefen" type="button">Verbindung prüfen</button><button class="still gefahr" data-form="weg" type="button">Server entfernen</button><span class="ergebnis"></span></div>
+  </div>`;
+}
+
+/** Bearbeiten oder Anlegen einer Umgebung, im selben Fenster. */
+function formular(e, zustand) {
+  const neu = !e.alt;
+  const vorlage = serverZeile({ stufe: 'test', ssh: '', kieselstein: '/opt/kieselstein', port: 8380, adresse: '' }, '__I__');
+  const meldungen = (zustand.meldungen || []).map((x) => `<div class="meldung ${esc(x.art)}">${esc(x.text)}</div>`).join('');
+  return `<div class="form">
+  <h1>${neu ? 'Neue Umgebung' : `${esc(e.alt)} bearbeiten`}</h1>
+  <p class="unter">Eine Umgebung ist ein Kunde mit seinen Servern: Test und Produktion, auf Wunsch Entwicklung davor. Gespeichert wird nur in den Einstellungen von VS Code. Auf den Servern ändert sich dabei nichts.</p>
+  ${meldungen}
+  <div class="name"><label for="kunde">Name</label><input id="kunde" value="${esc(e.kunde)}" placeholder="z. B. Auberg"><div class="ff" data-f="kunde"></div></div>
+  <div id="server">${(e.server || []).map(serverZeile).join('')}</div>
+  <div class="ff" data-f="allgemein"></div>
+  <button class="still" data-form="dazu" type="button" style="margin-top:10px">+ Server</button>
+  <div class="fuss">
+    <button class="haupt" data-form="speichern" type="button">Speichern</button>
+    <button class="still" data-form="abbrechen" type="button">Abbrechen</button>
+    ${neu ? '' : `<button class="still gefahr rechts" data-form="loeschen" type="button">Umgebung ${esc(e.alt)} entfernen</button>`}
+  </div>
+  <template id="vorlage">${vorlage}</template>
+</div>
+<script nonce="__NONCE__">
+(() => {
+  const vs = typeof acquireVsCodeApi === 'function' ? acquireVsCodeApi() : { postMessage: (m) => console.log('nachricht', JSON.stringify(m)) };
+  const alt = ${JSON.stringify(e.alt || null).replace(/</g, '\\u003c')};
+  const zeilen = () => [...document.querySelectorAll('#server .srv')];
+  const wert = (z) => Object.fromEntries([...z.querySelectorAll('[data-feld]')].map((x) => [x.dataset.feld, x.value.trim()]));
+  const entwurf = () => ({ kunde: document.getElementById('kunde').value.trim(), alt, server: zeilen().map(wert) });
+  const ergebnis = (z, ok, text) => { const e = z.querySelector('.ergebnis'); e.className = 'ergebnis ' + (ok === null ? '' : ok ? 'ok' : 'nein'); e.textContent = text; };
+  document.addEventListener('click', (ev) => {
+    const k = ev.target.closest('[data-form]');
+    if (!k) return;
+    ev.preventDefault();
+    const z = k.closest('.srv');
+    const i = z ? zeilen().indexOf(z) : -1;
+    const was = k.dataset.form;
+    if (was === 'dazu') {
+      const frei = ['test', 'produktion', 'entwicklung'].find((st) => !zeilen().some((x) => wert(x).stufe === st)) || 'test';
+      const t = document.createElement('div');
+      t.innerHTML = document.getElementById('vorlage').innerHTML.replace(/__I__/g, String(Date.now()));
+      const neu = t.firstElementChild;
+      neu.querySelector('[data-feld="stufe"]').value = frei;
+      const vorher = zeilen().slice(-1)[0];
+      if (vorher) { neu.querySelector('[data-feld="ssh"]').value = ''; neu.querySelector('[data-feld="port"]').value = wert(vorher).port || '8380'; }
+      document.getElementById('server').appendChild(neu);
+      neu.querySelector('[data-feld="ssh"]').focus();
+    } else if (was === 'weg') {
+      z.remove();
+    } else if (was === 'pruefen') {
+      ergebnis(z, null, 'prüfe …');
+      vs.postMessage({ tun: 'formPruefen', i, server: wert(z) });
+    } else if (was === 'suchen') {
+      ergebnis(z, null, 'suche Kieselstein …');
+      vs.postMessage({ tun: 'formSuchen', i, ssh: wert(z).ssh });
+    } else {
+      vs.postMessage({ tun: 'form-' + was, entwurf: entwurf() });
+    }
+  });
+  window.addEventListener('message', ({ data }) => {
+    if (data.art === 'feldfehler') {
+      document.querySelectorAll('.ff').forEach((x) => { x.textContent = ''; });
+      for (const [k, t] of Object.entries(data.fehler)) {
+        const m = /^server\\.(\\d+)\\.(\\w+)$/.exec(k);
+        const ziel = m ? zeilen()[Number(m[1])]?.querySelector('[data-f="' + m[2] + '"]') : document.querySelector('[data-f="' + k + '"]');
+        if (ziel) ziel.textContent = t;
+      }
+    }
+    const z = zeilen()[data.i];
+    if (data.art === 'serverErgebnis' && z) ergebnis(z, data.ok, data.text);
+    if (data.art === 'gefunden' && z) {
+      const dl = z.querySelector('datalist');
+      dl.innerHTML = '';
+      for (const g of data.liste) { const o = document.createElement('option'); o.value = g.ordner; o.label = 'Kieselstein ' + g.version; dl.appendChild(o); }
+      if (data.liste.length === 1) z.querySelector('[data-feld="kieselstein"]').value = data.liste[0].ordner;
+      ergebnis(z, data.liste.length > 0, data.liste.length ? data.liste.map((g) => g.ordner + ' (' + g.version + ')').join(', ') : 'keine Kieselstein-Installation an den üblichen Orten');
+    }
+  });
+})();
+</script>`;
 }
 
 module.exports = { modell, html, archivVon, derselbe };

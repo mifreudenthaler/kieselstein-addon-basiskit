@@ -14,6 +14,8 @@ const path = require('node:path');
 const s = require('./server');
 const u = require('./umgebungen');
 const seite = require('./umgebungenSeite');
+const pf = require('./umgebungPflege');
+const f = require('./formular');
 
 class UmgebungenPanel {
   /**
@@ -29,6 +31,7 @@ class UmgebungenPanel {
     this.laedt = false;
     this.laeuft = null;
     this.meldungen = [];
+    this.bearbeiten = null; // Entwurf, solange eine Umgebung bearbeitet wird
   }
 
   umgebungen() {
@@ -90,7 +93,7 @@ class UmgebungenPanel {
     if (!this.panel) return;
     const nonce = crypto.randomBytes(12).toString('hex');
     this.panel.webview.html = seite.html({
-      kunden: this.umgebungen().map((x) => x.kunde), aktiv: this.aktiv, modell: this.modell(),
+      kunden: this.umgebungen().map((x) => x.kunde), aktiv: this.aktiv, modell: this.bearbeiten ? null : this.modell(), bearbeiten: this.bearbeiten,
       laedt: this.laedt, laeuft: this.laeuft, meldungen: this.meldungen,
     }, { nonce, csp: this.panel.webview.cspSource });
   }
@@ -121,7 +124,25 @@ class UmgebungenPanel {
         this.meldungen = [];
         return this.pruefen();
       case 'eintragen':
-        return this.eintragen();
+        return this.formOeffnen(pf.formAus(null));
+      case 'bearbeiten':
+        return this.formOeffnen(pf.formAus(this.umgebung()));
+      case 'uebernehmen':
+        // die bisherige eigene Serverliste als Umgebung mit Namen anlegen
+        return this.formOeffnen({ ...pf.formAus({ kunde: '', server: this.h.serverListe() }), alt: null });
+      case 'form-abbrechen':
+        this.bearbeiten = null;
+        this.meldungen = [];
+        this.zeichnen();
+        return this.pruefen();
+      case 'form-speichern':
+        return this.formSpeichern(m.entwurf);
+      case 'form-loeschen':
+        return this.formLoeschen(m.entwurf);
+      case 'formPruefen':
+        return this.formPruefen(m.i, m.server);
+      case 'formSuchen':
+        return this.formSuchen(m.i, m.ssh);
       case 'weiter':
         return this.weiter(m.tool, m.von, m.nach);
       case 'holen':
@@ -132,8 +153,6 @@ class UmgebungenPanel {
         return this.projektOeffnen(m.tool);
       case 'link':
         return vscode.env.openExternal(vscode.Uri.parse(m.url));
-      case 'bearbeiten':
-        return vscode.commands.executeCommand('workbench.action.openSettingsJson', { revealSetting: { key: 'kieselsteinTool.umgebungen', edit: true } });
       default:
     }
   }
@@ -277,31 +296,72 @@ class UmgebungenPanel {
     return jdk ? { JAVA_HOME: jdk.replace(/^~(?=\/|$)/, require('node:os').homedir()) } : {};
   }
 
-  /** Eine Umgebung eintragen: Kunde, dann je Stufe SSH-Zugang, Kieselstein-Ordner und Adresse. */
-  async eintragen() {
-    const kunde = await vscode.window.showInputBox({ title: 'Umgebung eintragen (1/2)', prompt: 'Name des Kunden', placeHolder: 'z. B. Auberg' });
-    if (!kunde) return;
-    const stufen = await vscode.window.showQuickPick(
-      [{ label: 'Test', stufe: 'test', picked: true }, { label: 'Produktion', stufe: 'produktion', picked: true }, { label: 'Entwicklung', stufe: 'entwicklung' }],
-      { title: 'Umgebung eintragen (2/2): welche Stufen?', canPickMany: true });
-    if (!stufen || !stufen.length) return;
-    const server = [];
-    for (const st of stufen) {
-      const ssh = await vscode.window.showInputBox({ title: `${kunde} · ${st.label}`, prompt: 'SSH-Zugang (benutzer@rechner), leer = diese Maschine', placeHolder: 'root@192.168.8.19' });
-      if (ssh === undefined) return;
-      const kieselstein = await vscode.window.showInputBox({ title: `${kunde} · ${st.label}`, prompt: 'Kieselstein-Ordner auf dem Server (mit dist/ und tools/)', value: '/opt/kieselstein' });
-      if (!kieselstein) return;
-      const rechner = ssh.includes('@') ? ssh.split('@').pop() : (ssh || 'localhost');
-      const adresse = await vscode.window.showInputBox({ title: `${kunde} · ${st.label}`, prompt: 'Adresse der Toolbox im Browser', value: `http://${rechner}:8380` });
-      if (!adresse) return;
-      server.push({ stufe: st.stufe, ssh: ssh.trim(), kieselstein: kieselstein.trim(), adresse: adresse.trim() });
-    }
-    const alt = (this.h.konfig().get('umgebungen') || []).filter((x) => x.kunde !== kunde);
-    await this.h.konfig().update('umgebungen', [...alt, { kunde, server }], vscode.ConfigurationTarget.Global);
-    this.aktiv = kunde;
-    if (this.h.aktivSetzen) await this.h.aktivSetzen(kunde);
-    this.melde('ok', `Umgebung ${kunde} eingetragen (${server.map((x) => s.STUFEN_NAME[x.stufe]).join(', ')}). Bearbeiten: Einstellungen → kieselsteinTool.umgebungen.`);
+  /** Umgebung bearbeiten oder anlegen – im selben Fenster, statt Einstellungen oder Eingabezeilen. */
+  formOeffnen(entwurf) {
+    this.bearbeiten = entwurf;
+    this.meldungen = [];
+    if (!this.panel) this.oeffnen();
+    this.zeichnen();
+  }
+
+  post(nachricht) {
+    if (this.panel) this.panel.webview.postMessage(nachricht);
+  }
+
+  liste() {
+    return this.h.konfig().get('umgebungen') || [];
+  }
+
+  async formSpeichern(entwurf) {
+    const fehler = pf.pruefe(entwurf, this.liste());
+    this.post({ art: 'feldfehler', fehler });
+    if (Object.keys(fehler).length) return;
+    const neu = pf.eintrag(entwurf);
+    await this.h.konfig().update('umgebungen', pf.uebernehmen(this.liste(), entwurf), vscode.ConfigurationTarget.Global);
+    // umbenannt: auch die gewählte Umgebung mitnehmen
+    const gewaehlt = this.h.aktiv ? this.h.aktiv() : null;
+    if (this.h.aktivSetzen && (!gewaehlt || gewaehlt === entwurf.alt || !entwurf.alt)) await this.h.aktivSetzen(neu.kunde);
+    this.bearbeiten = null;
+    this.aktiv = neu.kunde;
+    this.zustaende.delete(neu.kunde);
+    if (entwurf.alt) this.zustaende.delete(entwurf.alt);
+    this.melde('ok', `${neu.kunde} gespeichert: ${neu.server.map((x) => `${s.STUFEN_NAME[x.stufe]} ${x.ssh || 'diese Maschine'}`).join(', ')}.`);
     await this.pruefen();
+  }
+
+  async formLoeschen(entwurf) {
+    const name = entwurf.alt;
+    if (!name) return;
+    const ok = this.ohneRueckfrage || (await vscode.window.showWarningMessage(`Umgebung ${name} aus der Liste nehmen?`, { modal: true, detail: 'Nur der Eintrag in VS Code verschwindet. Auf den Servern ändert sich nichts.' }, 'Entfernen')) === 'Entfernen';
+    if (!ok) return;
+    await this.h.konfig().update('umgebungen', pf.entfernen(this.liste(), name), vscode.ConfigurationTarget.Global);
+    this.zustaende.delete(name);
+    this.bearbeiten = null;
+    const rest = this.umgebungen();
+    this.aktiv = rest[0]?.kunde || null;
+    if (this.h.aktivSetzen) await this.h.aktivSetzen(rest.find((x) => !x.ausServerliste)?.kunde || null);
+    this.melde('ok', `Umgebung ${name} entfernt.`);
+    this.zeichnen();
+    if (this.aktiv) await this.pruefen();
+  }
+
+  async formPruefen(i, server) {
+    const fehler = f.pruefeEingaben(server, []);
+    if (Object.keys(fehler).length) return this.post({ art: 'serverErgebnis', i, ok: false, text: Object.values(fehler).join(' · ') });
+    try {
+      const p = await f.pruefen(server);
+      this.post({ art: 'serverErgebnis', i, ok: p.ok, text: p.text });
+    } catch (e) {
+      this.post({ art: 'serverErgebnis', i, ok: false, text: e.message });
+    }
+  }
+
+  async formSuchen(i, ssh) {
+    try {
+      this.post({ art: 'gefunden', i, liste: await f.kieselsteinSuchen(ssh) });
+    } catch (e) {
+      this.post({ art: 'serverErgebnis', i, ok: false, text: e.message });
+    }
   }
 }
 

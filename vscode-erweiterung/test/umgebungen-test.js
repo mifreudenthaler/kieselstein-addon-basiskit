@@ -125,4 +125,43 @@ fall('noch nicht umgezogener Server: auch das Basiskit wird nicht angeboten', ()
   assert.match(r.uebergaenge[1].gesperrt, /umziehen/);
 });
 
+const pf = require('../lib/umgebungPflege');
+const auberg = { kunde: 'Auberg', server: [
+  { stufe: 'produktion', ssh: 'root@192.168.8.18', kieselstein: '/opt/kieselstein', adresse: 'http://192.168.8.18:8380' },
+  { stufe: 'test', ssh: 'root@192.168.8.19', kieselstein: '/opt/kieselstein', adresse: 'http://192.168.8.19:8380/' }] };
+
+fall('Umgebung ins Formular: Kette sortiert, Port aus der Adresse, übliche Adresse leer', () => {
+  const e = pf.formAus(auberg);
+  assert.equal(e.alt, 'Auberg');
+  assert.deepEqual(e.server.map((x) => x.stufe), ['test', 'produktion']);
+  assert.equal(e.server[0].port, 8380);
+  assert.equal(e.server[0].adresse, '');
+  assert.equal(pf.formAus({ kunde: 'X', server: [{ stufe: 'test', ssh: '', kieselstein: '/k', adresse: 'https://tools.x.at', portVersatz: 200 }] }).server[0].adresse, 'https://tools.x.at');
+});
+
+fall('Entwurf prüfen: Name doppelt, Stufe doppelt, Port, leere Umgebung', () => {
+  const alle = [auberg, { kunde: 'BGtech', server: [] }];
+  const e = pf.formAus(auberg);
+  assert.deepEqual(pf.pruefe(e, alle), {});
+  assert.match(pf.pruefe({ ...e, kunde: 'BGtech' }, alle).kunde, /gibt es schon/);
+  assert.match(pf.pruefe({ ...e, kunde: ' ' }, alle).kunde, /Namen/);
+  const doppelt = { ...e, server: [e.server[0], { ...e.server[1], stufe: 'test' }] };
+  assert.match(pf.pruefe(doppelt, alle)['server.1.stufe'], /gibt es schon/);
+  assert.match(pf.pruefe({ ...e, server: [{ ...e.server[0], port: 8080 }] }, alle)['server.0.port'], /Kieselstein/);
+  assert.match(pf.pruefe({ ...e, server: [] }, alle).allgemein, /mindestens/);
+});
+
+fall('Entwurf übernehmen: an alter Stelle, umbenannt, neu hinten, entfernen', () => {
+  const liste = [auberg, { kunde: 'BGtech', server: [] }];
+  const e = { ...pf.formAus(auberg), kunde: 'Auberg GmbH' };
+  const neu = pf.uebernehmen(liste, e);
+  assert.deepEqual(neu.map((x) => x.kunde), ['Auberg GmbH', 'BGtech']);
+  assert.equal(neu[0].server[0].stufe, 'test');
+  assert.equal(neu[0].server[0].portVersatz, 300);
+  assert.equal(neu[0].server[0].adresse, 'http://192.168.8.19:8380');
+  const dazu = pf.uebernehmen(liste, { kunde: 'MTE', alt: null, server: [{ stufe: 'test', ssh: '', kieselstein: '/opt/kieselstein', port: 8280, adresse: '' }] });
+  assert.deepEqual(dazu.map((x) => x.kunde), ['Auberg', 'BGtech', 'MTE']);
+  assert.deepEqual(pf.entfernen(liste, 'Auberg').map((x) => x.kunde), ['BGtech']);
+});
+
 console.log(`${n} Fälle grün`);

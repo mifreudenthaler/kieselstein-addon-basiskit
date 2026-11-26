@@ -2,7 +2,7 @@
   "name": "kieselstein-tool",
   "displayName": "Kieselstein-Tool-Entwicklung",
   "description": "Basiskit auf Test und Produktion einrichten, Kieselstein-Tools anlegen, bauen und in den Test laden.",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "publisher": "freudenthaler",
   "license": "SEE LICENSE IN README.md",
   "repository": {
@@ -236,16 +236,6 @@
           "group": "2_oeffnen@2"
         },
         {
-          "command": "kieselsteinTool.serverBearbeiten",
-          "when": "view == kieselsteinTool.server && viewItem =~ /^server-/",
-          "group": "9_liste@1"
-        },
-        {
-          "command": "kieselsteinTool.serverEntfernen",
-          "when": "view == kieselsteinTool.server && viewItem =~ /^server-/",
-          "group": "9_liste@2"
-        },
-        {
           "command": "kieselsteinTool.projektOeffnen",
           "when": "view == kieselsteinTool.server && viewItem == tool-projekt",
           "group": "inline@1"
@@ -270,6 +260,18 @@
         },
         {
           "command": "kieselsteinTool.toolDetail",
+          "when": "false"
+        },
+        {
+          "command": "kieselsteinTool.serverEintragen",
+          "when": "false"
+        },
+        {
+          "command": "kieselsteinTool.serverBearbeiten",
+          "when": "false"
+        },
+        {
+          "command": "kieselsteinTool.serverEntfernen",
           "when": "false"
         }
       ]
