@@ -218,7 +218,7 @@ async function einrichten(server, alle, { paketDatei, schluessel, melde = () => 
     { melde: (z) => melde(`  ${z}`) });
   if (!/^OK /m.test(aus)) throw new Error(`${STUFEN_NAME[server.stufe]}: Einrichtung ohne Abschlussmeldung`);
 
-  melde(`${STUFEN_NAME[server.stufe]}: Tool-Server starten …`);
+  melde(`${STUFEN_NAME[server.stufe]}: Toolbox starten …`);
   const a = toolsOrdner(server);
   await pflicht(server, `bash ${q(a + '/stopp.sh')} >/dev/null 2>&1; bash ${q(a + '/start.sh')} --hintergrund`);
   await warten(server, (st) => st.laeuft && st.tools.some((x) => x.name === 'toolbox' && (x.zustand.startsWith('läuft') || x.zustand === 'fehler')), 180);
@@ -260,7 +260,7 @@ async function inErsteStufeLaden(war, alle, { sekunden = 120, melde = () => {} }
   const st = await stand(ziel);
   if (!st.installiert) throw new Error(`Auf ${STUFEN_NAME[ziel.stufe]} ist das Basiskit noch nicht eingerichtet.`);
   if (st.stufe !== ziel.stufe) {
-    throw new Error(`Der Tool-Server unter ${ziel.kieselstein} meldet die Stufe „${st.stufe}", eingetragen ist „${ziel.stufe}" – bitte prüfen.`);
+    throw new Error(`Die Toolbox unter ${ziel.kieselstein} meldet die Stufe „${st.stufe}", eingetragen ist „${ziel.stufe}" – bitte prüfen.`);
   }
   const name = path.basename(war);
   const d = `${toolsOrdner(ziel)}/deployments`;

@@ -279,7 +279,7 @@ class UmgebungenPanel {
   async basiskit(ziel) {
     const paket = s.paket(this.k.extensionPath, this.h.basiskitWurzel());
     if (!paket) throw new Error('Kein Basiskit-Paket in der Erweiterung gefunden.');
-    if (!(await this.rueckfrage(`Basiskit ${paket.version} in ${this.ziel(ziel.stufe)} einrichten? Der Tool-Server startet dabei neu (rund eine Minute).`, 'Einrichten', ziel.stufe === 'produktion'))) return;
+    if (!(await this.rueckfrage(`Basiskit ${paket.version} in ${this.ziel(ziel.stufe)} einrichten? Die Toolbox startet dabei neu (rund eine Minute).`, 'Einrichten', ziel.stufe === 'produktion'))) return;
     const um = this.umgebung();
     await this.tun(`Basiskit ${paket.version} → ${this.ziel(ziel.stufe)}`, async (melde) => {
       let schluessel = null;
@@ -315,11 +315,11 @@ class UmgebungenPanel {
 
   async serverStarten(stufe) {
     const srv = this.server(stufe);
-    if (!(await this.rueckfrage(`Tool-Server in ${this.ziel(stufe)} starten?`, 'Starten', stufe === 'produktion'))) return;
-    await this.tun(`Tool-Server ${this.ziel(stufe)} starten`, async (melde) => {
-      melde(`${s.STUFEN_NAME[stufe]}: Tool-Server starten (bis eine Minute) …`);
+    if (!(await this.rueckfrage(`Toolbox in ${this.ziel(stufe)} starten?`, 'Starten', stufe === 'produktion'))) return;
+    await this.tun(`Toolbox ${this.ziel(stufe)} starten`, async (melde) => {
+      melde(`${s.STUFEN_NAME[stufe]}: Toolbox starten (bis eine Minute) …`);
       const st = await s.starten(srv);
-      return st && st.laeuft ? `Tool-Server in ${this.ziel(stufe)} läuft.` : `Tool-Server in ${this.ziel(stufe)} gestartet, die Toolbox meldet sich noch nicht – Protokoll am Server prüfen.`;
+      return st && st.laeuft ? `Toolbox in ${this.ziel(stufe)} läuft.` : `Toolbox in ${this.ziel(stufe)} gestartet, sie meldet sich noch nicht – Protokoll am Server prüfen.`;
     });
   }
 

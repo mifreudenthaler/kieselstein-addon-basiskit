@@ -358,7 +358,7 @@ async function basiskitEinrichten(knoten) {
     if (!p) throw new Error('Kein Basiskit-Paket gefunden (in der Erweiterung oder unter build/paket).');
     if (ziele.some((z) => z.stufe === 'produktion')) {
       const ok = await vscode.window.showWarningMessage(
-        `Basiskit ${p.version} auf der Produktion einrichten? Der Tool-Server dort startet dafür neu – Kieselstein selbst nicht.`,
+        `Basiskit ${p.version} auf der Produktion einrichten? Die Toolbox dort startet dafür neu – Kieselstein selbst nicht.`,
         { modal: true }, 'Einrichten');
       if (ok !== 'Einrichten') return;
     }
@@ -388,15 +388,15 @@ async function basiskitEinrichten(knoten) {
 
 async function serverStarten(knoten) {
   if (!knoten?.srv) return;
-  await mitFortschritt(`${s.STUFEN_NAME[knoten.srv.stufe]}: Tool-Server starten`, () => s.starten(knoten.srv)).catch(fehler);
+  await mitFortschritt(`${s.STUFEN_NAME[knoten.srv.stufe]}: Toolbox starten`, () => s.starten(knoten.srv)).catch(fehler);
   ansicht.neuLaden();
 }
 
 async function serverAnhalten(knoten) {
   if (!knoten?.srv) return;
-  const ok = await vscode.window.showWarningMessage(`Tool-Server ${s.STUFEN_NAME[knoten.srv.stufe]} anhalten? Alle Tools dort sind dann nicht erreichbar. Kieselstein läuft weiter.`, { modal: true }, 'Anhalten');
+  const ok = await vscode.window.showWarningMessage(`Toolbox ${s.STUFEN_NAME[knoten.srv.stufe]} anhalten? Alle Tools dort sind dann nicht erreichbar. Kieselstein läuft weiter.`, { modal: true }, 'Anhalten');
   if (ok !== 'Anhalten') return;
-  await mitFortschritt(`${s.STUFEN_NAME[knoten.srv.stufe]}: Tool-Server anhalten`, () => s.anhalten(knoten.srv)).catch(fehler);
+  await mitFortschritt(`${s.STUFEN_NAME[knoten.srv.stufe]}: Toolbox anhalten`, () => s.anhalten(knoten.srv)).catch(fehler);
   ansicht.neuLaden();
 }
 
@@ -544,7 +544,7 @@ async function toolAnlegen() {
         const p = (v || '').replace(/^~(?=\/|$)/, os.homedir());
         if (!path.isAbsolute(p)) return `Vollständiger Pfad, z. B. ${vorschlag}`;
         if (/[\\/]tools[\\/](server|deployments|archiv|config|logs)([\\/]|$)/.test(p) || /[\\/]tools\/?$/.test(p)) {
-          return `Nicht dorthin – diese Ordner nutzt der Tool-Server selbst. Z. B. ${vorschlag}`;
+          return `Nicht dorthin – diese Ordner nutzt die Toolbox selbst. Z. B. ${vorschlag}`;
         }
         if (fsx.existsSync(p) && fsx.readdirSync(p).filter((n) => !n.startsWith('.')).length) return 'Der Ordner ist nicht leer';
         return null;

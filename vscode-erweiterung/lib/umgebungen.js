@@ -377,7 +377,7 @@ async function installieren(server, war, { anlass = 'tausch', sekunden = 180, me
   if (!st.installiert) throw new Error(`Auf ${NAME[server.stufe]} ist das Basiskit nicht eingerichtet.`);
   if (st.alt) throw new Error(`${NAME[server.stufe]} ist noch nicht auf Basiskit 0.3 umgezogen (Ordner addons statt tools) – erst umziehen.`);
   if (st.stufe && st.stufe !== server.stufe) {
-    throw new Error(`Der Tool-Server unter ${server.kieselstein} meldet sich als „${st.stufe}", eingetragen ist „${server.stufe}" – bitte die Umgebung prüfen.`);
+    throw new Error(`Die Toolbox unter ${server.kieselstein} meldet sich als „${st.stufe}", eingetragen ist „${server.stufe}" – bitte die Umgebung prüfen.`);
   }
   if (st.tools[name.replace(/\.war$/, '')]?.zustand === 'live') throw new Error(`${name} läuft dort im Live-Modus – erst beenden.`);
   const marke = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '').replace(/^(\d{8})(\d{4})$/, '$1-$2');

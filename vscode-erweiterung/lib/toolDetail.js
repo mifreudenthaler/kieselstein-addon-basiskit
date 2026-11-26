@@ -88,7 +88,7 @@ a{color:var(--vscode-textLink-foreground);text-decoration:none;margin-left:auto;
 @keyframes d{to{transform:rotate(360deg)}}
 </style></head><body>
 <h1>${esc(d.toolbox ? 'Toolbox' : d.name)}</h1>
-<div class="unter">${d.toolbox ? 'Basiskit: Tool-Server und Toolbox' : 'Kieselstein-Tool'}${d.laedt ? ' · <span class="dreher"></span> prüfe die Server …' : d.geprueft ? ` · live geprüft ${new Date(d.geprueft).toLocaleTimeString('de-AT')}` : ''}
+<div class="unter">${d.toolbox ? 'Basiskit: Toolbox mit allen Tools' : 'Kieselstein-Tool'}${d.laedt ? ' · <span class="dreher"></span> prüfe die Server …' : d.geprueft ? ` · live geprüft ${new Date(d.geprueft).toLocaleTimeString('de-AT')}` : ''}
   <button class="still klein" data-tun="neu" ${d.laedt ? 'disabled' : ''}>↻ Neu prüfen</button></div>
 <h2>Quellcode</h2>${lokal}
 <h2>Wo es läuft</h2>
