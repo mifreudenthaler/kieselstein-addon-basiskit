@@ -52,7 +52,7 @@ class UmgebungenPanel {
     if (this.panel) {
       this.panel.reveal();
     } else {
-      this.panel = vscode.window.createWebviewPanel('kieselsteinTool.umgebungen', 'Tool-Umgebungen', vscode.ViewColumn.Active, { enableScripts: true, retainContextWhenHidden: true });
+      this.panel = vscode.window.createWebviewPanel('kieselsteinTool.umgebungen', 'Toolbox', vscode.ViewColumn.Active, { enableScripts: true, retainContextWhenHidden: true });
       this.panel.onDidDispose(() => { this.panel = null; });
       this.panel.webview.onDidReceiveMessage((m) => this.nachricht(m).catch((e) => this.fehler(e)));
     }
@@ -172,6 +172,10 @@ class UmgebungenPanel {
       }
       case 'serverStarten':
         return this.serverStarten(m.stufe);
+      case 'toolNeu':
+        if (this.h.toolAnlegen) await this.h.toolAnlegen(this.ordner());
+        this.zeichnen();
+        return this.pruefen();
       case 'toolDazu':
         return this.toolDazu(m.zip);
       case 'link':

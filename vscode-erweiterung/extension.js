@@ -524,7 +524,8 @@ async function toolAngaben() {
  * der Umgebung: neben dem geöffneten Tool, sonst neben der Kieselstein-Installation
  * der ersten Stufe unter tools/projekte/ – nie in die Ordner, die der Tool-Server selbst nutzt.
  */
-async function toolAnlegen() {
+/** Neues Tool aus der Vorlage – in den Ordner der aktiven Umgebung (`zielOrdner`), aus der Übersicht. */
+async function toolAnlegen(zielOrdner) {
   try {
     const angaben = await toolAngaben();
     if (!angaben) return null;
@@ -532,9 +533,10 @@ async function toolAnlegen() {
     const fsx = require('node:fs');
     const offen = wurzel(false);
     const erste = s.ersteStufe(serverListe());
-    const basis = offen ? path.dirname(offen)
-      : erste && !erste.ssh ? path.join(erste.kieselstein, 'tools', 'projekte')
-        : path.join(os.homedir(), 'kieselstein-tools');
+    const basis = typeof zielOrdner === 'string' ? zielOrdner
+      : (umgebungenRef && umgebungenRef.ordner()) || (offen ? path.dirname(offen)
+        : erste && !erste.ssh ? path.join(erste.kieselstein, 'tools', 'projekte')
+          : path.join(os.homedir(), 'kieselstein-tools'));
     const vorschlag = path.join(basis, angaben.name);
     const pfad = await vscode.window.showInputBox({
       title: `Neues Tool „${angaben.titel}"`,
@@ -554,12 +556,9 @@ async function toolAnlegen() {
     const ordner = await mitFortschritt(`Tool „${angaben.titel}" anlegen`, () =>
       projektAnlegen(pfad.replace(/^~(?=\/|$)/, os.homedir()), angaben));
     const uri = vscode.Uri.file(ordner);
-    if (offen) {
-      const wahl = await vscode.window.showInformationMessage(`Tool „${angaben.titel}" angelegt in ${ordner}.`, 'Hier öffnen', 'In neuem Fenster');
-      if (wahl) await vscode.commands.executeCommand('vscode.openFolder', uri, { forceNewWindow: wahl === 'In neuem Fenster' });
-    } else {
-      await vscode.commands.executeCommand('vscode.openFolder', uri, false);
-    }
+    ansicht.neuLaden();
+    const wahl = await vscode.window.showInformationMessage(`Tool „${angaben.titel}" angelegt in ${ordner}.`, 'Code öffnen');
+    if (wahl) await vscode.commands.executeCommand('vscode.openFolder', uri, { forceNewWindow: true });
     return ordner;
   } catch (e) {
     fehler(e);
@@ -859,6 +858,7 @@ function activate(k) {
     ausgabe, konfig, serverListe: eigeneServer,
     aktiv: () => aktiveUmgebung()?.kunde || null,
     aktivSetzen: (name) => umgebungWaehlen(name),
+    toolAnlegen: (ordner) => toolAnlegen(ordner),
     // im Basiskit-Repo selbst: das frisch gebaute Paket aus build/paket
     basiskitWurzel: () => (vscode.workspace.workspaceFolders || []).map((x) => x.uri.fsPath)
       .find((o) => require('node:fs').existsSync(path.join(o, 'toolbox'))) || null,

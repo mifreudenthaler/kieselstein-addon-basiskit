@@ -55,7 +55,7 @@ class ToolListe {
     const namen = new Set(projekte.map((p) => p.name));
     for (const st of z.values()) for (const n of Object.keys(st.tools || {})) if (n !== 'toolbox') namen.add(n);
     const liste = [{ name: 'toolbox', toolbox: true }, ...[...namen].sort().map((name) => ({ name }))];
-    return [...liste.map((a) => ({ ...a, art: 'tool', projekt: projekte.find((p) => p.name === a.name) || null, umgebung: um, zustaende: z })), { art: 'neu', was: 'tool' }];
+    return liste.map((a) => ({ ...a, art: 'tool', projekt: projekte.find((p) => p.name === a.name) || null, umgebung: um, zustaende: z }));
   }
 
   getTreeItem(a) {

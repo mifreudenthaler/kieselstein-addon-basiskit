@@ -61,6 +61,17 @@ function modell(umgebung, zustaende, projekte, hilfe) {
   for (const n of [...namen].sort()) zeilen.push(zeile(n, false));
   return { kunde: umgebung.kunde, ausServerliste: Boolean(umgebung.ausServerliste), ordner: hilfe.ordner || null, spalten, zeilen };
 
+  /** Läuft das Tool auf dieser Maschine (Server ohne SSH oder localhost, nicht Produktion)? Dann dessen Adresse. */
+  function lokalLaeuft(name) {
+    for (const srv of umgebung.server) {
+      const hier = !srv.ssh || /@(localhost|127\.0\.0\.1)$/.test(srv.ssh);
+      const z = zustaende.get(srv.stufe);
+      const a = z && z.erreichbar ? (z.tools || {})[name] : null;
+      if (hier && srv.stufe !== 'produktion' && a && (a.zustand === 'laeuft' || a.zustand === 'live') && srv.adresse) return `${String(srv.adresse).replace(/\/+$/, '')}/${name}/`;
+    }
+    return null;
+  }
+
   function zeile(name, istToolbox) {
     const p = istToolbox ? null : projekte.find((x) => x.name === name) || null;
     const zellen = stufen.map((st) => {
@@ -71,7 +82,7 @@ function modell(umgebung, zustaende, projekte, hilfe) {
         }
         if (!p) return { stufe: st, da: false, text: 'kein Projekt hier', klasse: 'leer' };
         return {
-          stufe: st, da: true, version: p.version, commit: p.commit + (p.geaendert ? '+' : ''),
+          stufe: st, da: true, version: p.version, commit: p.commit + (p.geaendert ? '+' : ''), code: true, url: lokalLaeuft(name),
           text: p.mitGit !== false ? kuerzen(p.log[0]?.text || '', 70) : p.herkunft ? `aus ${p.herkunft.zip}${p.herkunft.geholt ? `, geholt ${datum(Date.parse(p.herkunft.geholt))}` : ''}` : 'ohne Git, ohne Herkunft',
           klasse: 'halt', ohneKennung: p.mitGit !== false && !p.kennung,
           hinweis: p.mitGit === false ? (p.geaendert ? 'seit dem Entpacken geändert' : '') : !p.commit ? 'noch kein Commit – Stand nicht vergleichbar' : p.geaendert ? 'mit ungesicherten Änderungen' : (p.kennung ? '' : 'Bau schreibt noch keinen Commit ins Paket'),
@@ -168,7 +179,7 @@ function datum(ms) {
  */
 function html(zustand, { nonce = '', csp = '' } = {}) {
   const m = zustand.modell;
-  const kopf = `<div class="kopf"><h1>Tool-Umgebungen</h1>
+  const kopf = `<div class="kopf"><h1>Toolbox</h1>
     <div class="kunden">${zustand.kunden.map((k) => `<button class="kunde${k === zustand.aktiv ? ' an' : ''}" data-tun="kunde" data-kunde="${esc(k)}">${esc(k)}</button>`).join('')}
       <button class="kunde neu" data-tun="eintragen">+ Umgebung</button>${m && !m.ausServerliste ? `<button class="kunde neu" data-tun="bearbeiten" title="Name und Server von ${esc(m.kunde)} ändern">${esc(m.kunde)} bearbeiten</button>` : ''}</div>
     <span class="geprueft">${zustand.laedt ? '<span class="dreher"></span> prüfe die Server …' : m ? `live geprüft <b>${uhr(Math.max(...m.spalten.map((x) => x.geprueft || 0)))}</b> · ${m.spalten.filter((x) => x.stufe !== 'lokal' && x.erreichbar).length} von ${m.spalten.length - 1} Servern erreichbar` : ''}
@@ -181,19 +192,20 @@ function html(zustand, { nonce = '', csp = '' } = {}) {
   let tabelle = '';
   if (m) {
     const kopfzeile = `<tr><th>Tool</th>${m.spalten.map((sp, i) => `${i ? '<th class="zw"></th>' : ''}<th class="${sp.erreichbar ? '' : 'aus'}">${esc(sp.name)}<span class="ort">${esc(sp.ort)}</span>${sp.kieselstein ? `<span class="ort">Kieselstein ${esc(sp.kieselstein)}</span>` : ''}${sp.fehler ? `<span class="ort warn">${esc(sp.fehler)}</span>` : ''}${sp.steht ? `<button class="haupt klein links" data-tun="serverStarten" data-stufe="${sp.stufe}" ${zustand.laeuft ? 'disabled' : ''}>Toolbox starten</button>` : ''}${sp.stufeFalsch ? `<span class="ort warn">meldet sich als „${esc(sp.stufeFalsch)}"</span>` : ''}</th>`).join('')}</tr>`;
-    const reihe = (z) => `<tr class="${z.toolbox ? 'toolbox' : ''}"><td class="name">${z.toolbox || !z.zellen[0].da ? esc(z.titel) : `<a href="#" data-tun="projekt" data-tool="${esc(z.name)}" title="Projekt öffnen">${esc(z.titel)}</a>`}${z.untertitel ? `<small>${esc(z.untertitel)}</small>` : ''}</td>${z.zellen.map((c, i) => {
+    const reihe = (z) => `<tr class="${z.toolbox ? 'toolbox' : ''}"><td class="name">${esc(z.titel)}${z.untertitel ? `<small>${esc(z.untertitel)}</small>` : ''}</td>${z.zellen.map((c, i) => {
       const u = i ? z.uebergaenge[i - 1] : null;
       const zw = u ? `<td class="zw">${u.gleich ? '<span class="gleich" title="gleicher Stand">=</span>' : ''}${u.weiter ? `<button class="haupt klein" data-tun="weiter" data-tool="${esc(z.name)}" data-von="${u.von}" data-nach="${u.nach}" ${zustand.laeuft ? 'disabled' : ''}>${esc(u.weiter)}</button>` : ''}${u.holen ? `<button class="still klein" data-tun="holen" data-tool="${esc(z.name)}" data-von="${u.nach}" data-nach="${u.von}" ${zustand.laeuft ? 'disabled' : ''}>${esc(u.holen)}</button>` : ''}${u.gesperrt ? `<span class="gesperrt">${esc(u.gesperrt)}</span>` : ''}</td>` : '';
       const kennung = c.commit ? `<span class="c">${esc(c.commit)}</span>` : c.sha ? `<span class="c" title="Prüfsumme – das Paket trägt keinen Commit">#${esc(c.sha.slice(0, 7))}</span>` : '';
       const wahl = c.stufe !== 'lokal' && m.spalten.find((x) => x.stufe === c.stufe)?.erreichbar && !z.toolbox;
       return `${zw}<td class="zelle${wahl ? ' wahl' : ''}" ${wahl ? `data-tun="version" data-tool="${esc(z.name)}" data-stufe="${c.stufe}" title="Version wählen …"` : ''}>
-        <div class="zeile1"><span class="p ${c.klasse}"></span>${c.version ? `<span class="v">${esc(c.version)}</span>` : ''}${kennung}${c.url && c.zustand === 'laeuft' ? `<a class="link" href="#" data-tun="link" data-url="${esc(c.url)}" title="${esc(c.url)}">öffnen ↗</a>` : ''}</div>
-        <div class="t">${esc(c.text)}${c.zeit ? ` · seit ${datum(c.zeit)}` : ''}</div>${c.hinweis ? `<div class="t hinweis">${esc(c.hinweis)}</div>` : ''}${c.archiv && c.archiv.length ? `<div class="t">${c.archiv.length} im Archiv</div>` : ''}</td>`;
+        <div class="zeile1"><span class="p ${c.klasse}"></span>${c.version ? `<span class="v">${esc(c.version)}</span>` : ''}${kennung}${c.url && (c.zustand === 'laeuft' || c.stufe === 'lokal') ? `<a class="link" href="#" data-tun="link" data-url="${esc(c.url)}" title="${esc(c.url)}">öffnen ↗</a>` : ''}</div>
+        <div class="t">${esc(c.text)}${c.zeit ? ` · seit ${datum(c.zeit)}` : ''}</div>${c.hinweis ? `<div class="t hinweis">${esc(c.hinweis)}</div>` : ''}${c.code ? `<button class="still mini" data-tun="projekt" data-tool="${esc(z.name)}" title="Den Quelltext in VS Code öffnen (neues Fenster)">Code öffnen</button>` : ''}${c.archiv && c.archiv.length ? `<div class="t">${c.archiv.length} im Archiv</div>` : ''}</td>`;
     }).join('')}</tr>`;
     const ohneTools = m.zeilen.length === 1;
     const ordnerZeile = `<div class="ordnerzeile"><span>Tools von ${esc(m.kunde)} liegen in <a href="#" data-tun="ordner" title="Ordner öffnen">${esc(m.ordner || '')}</a></span>
-      <button class="haupt" data-tun="toolDazu" ${zustand.laeuft ? 'disabled' : ''}>+ Tool</button></div>`;
-    const leerTools = ohneTools ? `<div class="leer-hinweis klein"><p><b>Noch kein Tool in ${esc(m.kunde)}.</b> Tool in GitLab als ZIP herunterladen, dann <a href="#" data-tun="toolDazu">+ Tool</a> und das ZIP wählen. Es landet im Ordner oben und lässt sich mit → auf den Test bringen.</p></div>` : '';
+      <button class="still" data-tun="toolNeu" ${zustand.laeuft ? 'disabled' : ''} title="Ein neues Tool aus der Vorlage anlegen, im Ordner dieser Umgebung">Neues Tool</button>
+      <button class="haupt" data-tun="toolDazu" ${zustand.laeuft ? 'disabled' : ''} title="Ein Tool als ZIP wählen, etwa aus GitLab heruntergeladen">+ Tool aus ZIP</button></div>`;
+    const leerTools = ohneTools ? `<div class="leer-hinweis klein"><p><b>Noch kein Tool in ${esc(m.kunde)}.</b> Tool in GitLab als ZIP herunterladen, dann <a href="#" data-tun="toolDazu">+ Tool aus ZIP</a> und das ZIP wählen, oder mit <a href="#" data-tun="toolNeu">Neues Tool</a> eines anlegen. Es landet im Ordner oben und lässt sich mit → auf den Test bringen.</p></div>` : '';
     tabelle = `${ordnerZeile}<table>${kopfzeile}${m.zeilen.map(reihe).join('')}</table>${leerTools}
       <div class="legende"><span><i class="p halt"></i>gleicher Stand wie Lokal</span><span><i class="p knapp"></i>anderer Stand, startet oder ohne Kennung</span><span><i class="p weg"></i>Fehler oder nicht erreichbar</span><span><i class="p leer"></i>nicht installiert</span></div>
       <p class="notiz"><b>→</b> bringt den Stand von links nach rechts; das laufende Paket kommt vorher ins Archiv am Server. <b>←</b> holt ein Paket von rechts zurück, etwa um einen Produktionsstand im Test nachzustellen. Ein Klick auf eine Zelle wählt eine bestimmte Version: ein Paket aus dem Archiv, von einem anderen Server oder ein Commit aus dem Projekt. In die Produktion kommt nur, was im Test läuft.${m.ausServerliste ? ' <b>Diese Umgebung ist die bisherige Serverliste</b> – <a href="#" data-tun="uebernehmen">als Umgebung mit Kundennamen anlegen</a>.' : ''}</p>`;
@@ -218,6 +230,7 @@ button:disabled{opacity:.5;cursor:default}
 .still{background:var(--vscode-button-secondaryBackground);color:var(--vscode-button-secondaryForeground)}
 .klein{font-size:.88em;padding:3px 8px;white-space:nowrap;display:block;margin:2px auto}
 .klein.links{margin:6px 0 0}
+.mini{font-size:.85em;padding:2px 8px;margin-top:5px}
 .geprueft{margin-left:auto;color:var(--vscode-descriptionForeground);display:flex;gap:10px;align-items:center}
 .geprueft b{color:var(--vscode-foreground)}
 table{width:100%;border-collapse:collapse}
@@ -261,7 +274,7 @@ td.zelle.wahl:hover{background:var(--vscode-list-hoverBackground)}
 details.weitere{margin-top:14px}
 .ordnerzeile{display:flex;align-items:center;gap:12px;margin:0 0 10px;color:var(--vscode-descriptionForeground)}
 .ordnerzeile a{color:var(--vscode-textLink-foreground);text-decoration:none;font-family:var(--vscode-editor-font-family);font-size:.92em}
-.ordnerzeile button{margin-left:auto}
+.ordnerzeile button:first-of-type{margin-left:auto}
 .leer-hinweis.klein{margin-top:14px}
 details.weitere summary{cursor:pointer;color:var(--vscode-descriptionForeground);padding:6px 0}
 .form{max-width:980px}

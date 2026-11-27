@@ -2,7 +2,7 @@
 /*
  * Detailseite eines Tools: der Quellcode auf dieser Maschine und, über alle Umgebungen,
  * wo es in welcher Version läuft – mit Link auf die laufende Seite. html() ist eine reine
- * Funktion der Daten; Weitergeben passiert in der Übersicht „Tool-Umgebungen".
+ * Funktion der Daten; Weitergeben passiert in der Übersicht „Toolbox".
  */
 const crypto = require('node:crypto');
 const s = require('./server');
@@ -28,7 +28,7 @@ function datum(ms) {
 function html(d, { nonce = '', csp = '' } = {}) {
   const p = d.projekt;
   const lokal = d.toolbox
-    ? `<p>Kommt mit dem Basiskit der Erweiterung${d.toolboxLokal ? `, hier Version <b>${esc(d.toolboxLokal.version)}</b>` : ''}. Einrichten und aktualisieren in der Übersicht „Tool-Umgebungen".</p>`
+    ? `<p>Kommt mit dem Basiskit der Erweiterung${d.toolboxLokal ? `, hier Version <b>${esc(d.toolboxLokal.version)}</b>` : ''}. Einrichten und aktualisieren in der Übersicht „Toolbox".</p>`
     : p ? `<div class="quelle"><div><div class="v">${esc(p.version)} <span class="c">${esc(p.commit || '–')}${p.geaendert ? '+' : ''}</span></div>
         <div class="t">${esc(p.log[0]?.text || '')}</div><div class="t">${esc(p.ordner)}${p.geaendert ? ' · <span class="warn">mit ungesicherten Änderungen</span>' : ''}</div></div>
         <button class="haupt" data-tun="projekt">Quellcode öffnen</button></div>`
