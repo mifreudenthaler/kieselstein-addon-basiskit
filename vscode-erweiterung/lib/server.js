@@ -95,8 +95,8 @@ async function pflicht(server, befehl, optionen) {
   return r.aus;
 }
 
-/** Eine Datei auf den Server bringen. */
-function hochladen(server, lokal, entfernt) {
+/** Eine Datei auf den Server bringen. `signal` (AbortSignal) bricht die Übertragung ab. */
+function hochladen(server, lokal, entfernt, signal) {
   if (!server.ssh) {
     fs.mkdirSync(path.dirname(entfernt.replace(/^~/, os.homedir())), { recursive: true });
     fs.copyFileSync(lokal, entfernt.replace(/^~/, os.homedir()));
@@ -105,10 +105,23 @@ function hochladen(server, lokal, entfernt) {
   return new Promise((fertig, scheitern) => {
     const p = spawn('scp', ['-q', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=accept-new', lokal, `${server.ssh}:${entfernt}`]);
     let fehler = '';
+    const stopp = () => p.kill('SIGTERM');
+    signal?.addEventListener('abort', stopp, { once: true });
     p.stderr.on('data', (b) => { fehler += b; });
     p.on('error', scheitern);
-    p.on('close', (code) => (code === 0 ? fertig() : scheitern(new Error(`Hochladen gescheitert: ${fehler.trim()}`))));
+    p.on('close', (code) => {
+      signal?.removeEventListener('abort', stopp);
+      if (signal?.aborted) return scheitern(abbruch('Hochladen abgebrochen.'));
+      return code === 0 ? fertig() : scheitern(new Error(`Hochladen gescheitert: ${fehler.trim()}`));
+    });
   });
+}
+
+/** Fehler „vom Menschen abgebrochen" – kein Fehler im eigentlichen Sinn. */
+function abbruch(text) {
+  const e = new Error(text);
+  e.abbruch = true;
+  return e;
 }
 
 function toolsOrdner(server) {
@@ -323,5 +336,5 @@ function neuerSchluessel() {
 
 module.exports = {
   STUFEN, STUFEN_NAME, kette, ersteStufe, naechste, vorige, verbinden, ausfuehren, stand, paket, einrichten,
-  starten, anhalten, inErsteStufeLaden, neuerSchluessel, clientBibliotheken, q, pflicht, hochladen,
+  starten, anhalten, inErsteStufeLaden, neuerSchluessel, clientBibliotheken, q, pflicht, hochladen, abbruch,
 };

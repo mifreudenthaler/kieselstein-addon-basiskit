@@ -176,7 +176,7 @@ function html(zustand, { nonce = '', csp = '' } = {}) {
   if (zustand.bearbeiten) return seiteHtml(formular(zustand.bearbeiten, zustand).replace('__NONCE__', nonce), nonce, csp);
   const leer = !zustand.kunden.length
     ? `<div class="leer-hinweis"><p>Noch keine Umgebung eingetragen.</p><p>Eine Umgebung ist ein Kunde mit seinen Servern (Test, Produktion, auf Wunsch Entwicklung). Die Erweiterung zeigt, was dort läuft, und bringt Pakete hin – sie stellt an den Servern sonst nichts um.</p><button class="haupt" data-tun="eintragen">Umgebung eintragen</button></div>` : '';
-  const laeuft = zustand.laeuft ? `<div class="laeuft"><span class="dreher"></span>${esc(zustand.laeuft)}</div>` : '';
+  const laeuft = zustand.laeuft ? `<div class="laeuft"><span class="dreher"></span>${esc(zustand.laeuft)}${zustand.abbrechbar ? '<button class="still rechts" data-tun="abbrechen" title="Bau und Übertragung lassen sich abbrechen; ist das Paket schon getauscht, wird nur nicht mehr gewartet">Abbrechen</button>' : ''}</div>` : '';
   const meldungen = (zustand.meldungen || []).map((x) => `<div class="meldung ${esc(x.art)}">${esc(x.text)}</div>`).join('');
   let tabelle = '';
   if (m) {
@@ -253,6 +253,8 @@ td.zelle.wahl:hover{background:var(--vscode-list-hoverBackground)}
 .laeuft{padding:8px 12px;margin-bottom:10px;background:var(--vscode-editor-inactiveSelectionBackground);display:flex;gap:10px;align-items:center}
 .meldung{padding:8px 12px;margin-bottom:8px;border-left:3px solid var(--vscode-testing-iconPassed,#1F9D55);background:var(--vscode-editor-inactiveSelectionBackground);white-space:pre-wrap}
 .meldung.fehler{border-color:var(--vscode-errorForeground)}
+.meldung.hinweis{border-color:var(--vscode-editorWarning-foreground,#E39A00)}
+.laeuft .rechts{margin-left:auto}
 .dreher{width:12px;height:12px;border:2px solid var(--vscode-descriptionForeground);border-top-color:transparent;border-radius:50%;display:inline-block;animation:d .8s linear infinite}
 @keyframes d{to{transform:rotate(360deg)}}
 .leer-hinweis{max-width:640px;line-height:1.5}

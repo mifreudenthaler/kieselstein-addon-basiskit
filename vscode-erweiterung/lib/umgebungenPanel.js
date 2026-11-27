@@ -98,7 +98,7 @@ class UmgebungenPanel {
     const nonce = crypto.randomBytes(12).toString('hex');
     this.panel.webview.html = seite.html({
       kunden: this.umgebungen().map((x) => x.kunde), aktiv: this.aktiv, modell: this.bearbeiten ? null : this.modell(), bearbeiten: this.bearbeiten,
-      laedt: this.laedt, laeuft: this.laeuft, meldungen: this.meldungen,
+      laedt: this.laedt, laeuft: this.laeuft, abbrechbar: Boolean(this.abbruch && !this.abbruch.signal.aborted), meldungen: this.meldungen,
     }, { nonce, csp: this.panel.webview.cspSource });
   }
 
@@ -114,6 +114,14 @@ class UmgebungenPanel {
   }
 
   async nachricht(m) {
+    if (m.tun === 'abbrechen') {
+      if (this.abbruch && !this.abbruch.signal.aborted) {
+        this.abbruch.abort();
+        this.laeuft = `${this.laeuft} – wird abgebrochen …`;
+        this.zeichnen();
+      }
+      return;
+    }
     if (this.laeuft && m.tun !== 'kunde') return;
     switch (m.tun) {
       case 'kunde':
@@ -187,19 +195,28 @@ class UmgebungenPanel {
   }
 
   /** Eine Aktion mit Anzeige „läuft …", Ausgabe und anschließender Prüfung aller Server. */
-  async tun(titel, arbeit) {
+  /** `abbrechbar`: die Arbeit nimmt ein AbortSignal und hört an sicheren Stellen auf. */
+  async tun(titel, arbeit, { abbrechbar = false } = {}) {
     this.laeuft = titel;
+    this.abbruch = abbrechbar ? new AbortController() : null;
     this.meldungen = [];
     this.zeichnen();
     this.h.ausgabe.show(true);
     this.h.ausgabe.appendLine(`— ${titel}`);
     const melde = (t) => this.h.ausgabe.appendLine(t);
     try {
-      const fertig = await arbeit(melde);
+      const fertig = await arbeit(melde, this.abbruch?.signal);
       this.laeuft = null;
+      this.abbruch = null;
       this.melde('ok', fertig || `${titel}: erledigt`);
     } catch (e) {
       this.laeuft = null;
+      this.abbruch = null;
+      if (e.abbruch) {
+        this.melde('hinweis', e.message);
+        await this.pruefen();
+        return;
+      }
       // Gradle erklärt lang – vorne steht, was zu tun ist; alles Weitere in der Ausgabe unten
       const kurz = /Cannot find a Java installation/.test(e.message)
         ? 'Kein passendes Java (21) für den Bau gefunden. Bitte in den Einstellungen unter kieselsteinTool.jdk den Java-21-Ordner eintragen.'
@@ -217,21 +234,21 @@ class UmgebungenPanel {
     const stand = !p ? '?' : p.mitGit === false ? `${p.version}${p.herkunft ? ' aus dem ZIP' : ''}${p.geaendert ? ', seither geändert' : ''}` : `${p.commit}${p.geaendert ? ' mit ungesicherten Änderungen' : ''}`;
     const quelle = von === 'lokal' ? `Lokal (${stand})` : s.STUFEN_NAME[von];
     if (!(await this.rueckfrage(`${tool} aus ${quelle} nach ${this.ziel(nach)} bringen?`, 'Bringen', nach === 'produktion'))) return;
-    await this.tun(`${tool} → ${this.ziel(nach)}`, async (melde) => {
+    await this.tun(`${tool} → ${this.ziel(nach)}`, async (melde, signal) => {
       if (von === 'lokal') await this.bibliothekenSicherstellen(p, melde);
-      const war = von === 'lokal' ? await u.bauen(p, null, { melde, umgebung: this.bauUmgebung() }) : await u.holen(this.server(von), `deployments/${tool}.war`, { melde });
-      await u.installieren(ziel, war, { anlass: von === 'lokal' ? `aus-lokal-${p.commit}` : `aus-${von}`, melde });
+      const war = von === 'lokal' ? await u.bauen(p, null, { melde, umgebung: this.bauUmgebung(), signal }) : await u.holen(this.server(von), `deployments/${tool}.war`, { melde, signal });
+      await u.installieren(ziel, war, { anlass: von === 'lokal' ? `aus-lokal-${p.commit || p.version}` : `aus-${von}`, melde, signal });
       return `${tool} läuft jetzt in ${this.ziel(nach)} – aus ${quelle}.`;
-    });
+    }, { abbrechbar: true });
   }
 
   async zurueckholen(tool, von, nach) {
     if (!(await this.rueckfrage(`${tool} aus ${s.STUFEN_NAME[von]} zurück nach ${this.ziel(nach)} holen? Dort läuft dann derselbe Stand wie in ${s.STUFEN_NAME[von]}.`, 'Holen', nach === 'produktion'))) return;
-    await this.tun(`${tool} ← ${s.STUFEN_NAME[von]}`, async (melde) => {
-      const war = await u.holen(this.server(von), `deployments/${tool}.war`, { melde });
-      await u.installieren(this.server(nach), war, { anlass: `aus-${von}`, melde });
+    await this.tun(`${tool} ← ${s.STUFEN_NAME[von]}`, async (melde, signal) => {
+      const war = await u.holen(this.server(von), `deployments/${tool}.war`, { melde, signal });
+      await u.installieren(this.server(nach), war, { anlass: `aus-${von}`, melde, signal });
       return `${tool} in ${this.ziel(nach)} hat jetzt den Stand aus ${s.STUFEN_NAME[von]}.`;
-    });
+    }, { abbrechbar: true });
   }
 
   /** Eine bestimmte Version in eine Stufe: Commit aus dem Projekt, Paket aus dem Archiv, oder aus einer anderen Stufe. */
@@ -267,12 +284,12 @@ class UmgebungenPanel {
     if (!w) return;
     const herkunft = w.art === 'bauen' ? `Commit ${w.commit}` : `${w.quelle.startsWith('archiv/') ? 'Archiv' : 'laufendem Paket'} in ${s.STUFEN_NAME[w.stufe]}`;
     if (!(await this.rueckfrage(`${tool} in ${this.ziel(stufe)} durch den Stand aus ${herkunft} ersetzen?`, 'Ersetzen', stufe === 'produktion'))) return;
-    await this.tun(`${tool} in ${this.ziel(stufe)} ← ${herkunft}`, async (melde) => {
+    await this.tun(`${tool} in ${this.ziel(stufe)} ← ${herkunft}`, async (melde, signal) => {
       if (w.art === 'bauen') await this.bibliothekenSicherstellen(p, melde);
-      const war = w.art === 'bauen' ? await u.bauen(p, w.commit, { melde, umgebung: this.bauUmgebung() }) : await u.holen(this.server(w.stufe), w.quelle, { melde });
-      await u.installieren(this.server(stufe), war, { anlass: w.art === 'bauen' ? `version-${w.commit}` : `version-aus-${w.stufe}`, melde });
+      const war = w.art === 'bauen' ? await u.bauen(p, w.commit, { melde, umgebung: this.bauUmgebung(), signal }) : await u.holen(this.server(w.stufe), w.quelle, { melde, signal });
+      await u.installieren(this.server(stufe), war, { anlass: w.art === 'bauen' ? `version-${w.commit}` : `version-aus-${w.stufe}`, melde, signal });
       return `${tool} in ${this.ziel(stufe)} läuft jetzt mit dem Stand aus ${herkunft}.`;
-    });
+    }, { abbrechbar: true });
   }
 
   /** Basiskit (Tool-Server und Toolbox) einrichten oder aktualisieren – derselbe Weg wie in der Seitenleiste. */

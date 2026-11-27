@@ -297,15 +297,22 @@ function abstand(p, commit) {
 
 // ---------------------------------------------------------------- Bauen, holen, installieren
 
-function lauf(befehl, args, ordner, melde, umgebung) {
+function lauf(befehl, args, ordner, melde, umgebung, signal) {
   return new Promise((fertig, scheitern) => {
+    if (signal?.aborted) return scheitern(s.abbruch('Abgebrochen.'));
     const p = spawn(befehl, args, { cwd: ordner, env: { ...process.env, ...umgebung } });
+    const stopp = () => p.kill('SIGTERM');
+    signal?.addEventListener('abort', stopp, { once: true });
     let aus = '';
     const lies = (b) => { const t = b.toString(); aus += t; t.split(/\r?\n/).filter(Boolean).forEach((z) => melde(z)); };
     p.stdout.on('data', lies);
     p.stderr.on('data', lies);
     p.on('error', scheitern);
-    p.on('close', (code) => (code === 0 ? fertig(aus) : scheitern(new Error(`${befehl} ${args.join(' ')} endete mit ${code}:\n${aus.split('\n').slice(-12).join('\n')}`))));
+    p.on('close', (code) => {
+      signal?.removeEventListener('abort', stopp);
+      if (signal?.aborted) return scheitern(s.abbruch('Bau abgebrochen.'));
+      return code === 0 ? fertig(aus) : scheitern(new Error(`${befehl} ${args.join(' ')} endete mit ${code}:\n${aus.split('\n').slice(-12).join('\n')}`));
+    });
   });
 }
 
@@ -314,7 +321,7 @@ function lauf(befehl, args, ordner, melde, umgebung) {
  * eigenen Arbeitsordner (git worktree) – der Ordner des Projekts bleibt unberührt.
  * Liefert den Pfad der WAR-Datei (Kopie unter /tmp).
  */
-async function bauen(p, commit, { melde = () => {}, umgebung = {} } = {}) {
+async function bauen(p, commit, { melde = () => {}, umgebung = {}, signal } = {}) {
   const ziel = fs.mkdtempSync(path.join(os.tmpdir(), `ks-paket-${p.name}-`));
   let ordner = p.ordner;
   let arbeitsordner = null;
@@ -330,7 +337,7 @@ async function bauen(p, commit, { melde = () => {}, umgebung = {} } = {}) {
   }
   try {
     melde(`${p.name}: bauen (${commit || p.commit || p.version}${!commit && p.geaendert ? ' mit lokalen Änderungen' : ''}) …`);
-    await lauf('./gradlew', ['war', '-q', '--console=plain'], ordner, melde, umgebung);
+    await lauf('./gradlew', ['war', '-q', '--console=plain'], ordner, melde, umgebung, signal);
     const war = path.join(ordner, 'build', 'libs', p.datei);
     if (!fs.existsSync(war)) throw new Error(`Nach dem Bau fehlt ${war}`);
     const kopie = path.join(ziel, p.datei);
@@ -342,7 +349,7 @@ async function bauen(p, commit, { melde = () => {}, umgebung = {} } = {}) {
 }
 
 /** Ein Paket vom Server holen: aus deployments/ (laufend) oder aus archiv/<datei>. */
-async function holen(server, quelle, { melde = () => {} } = {}) {
+async function holen(server, quelle, { melde = () => {}, signal } = {}) {
   const a = `${server.kieselstein.replace(/\/$/, '')}/tools`;
   const entfernt = `${a}/${quelle}`;
   const ziel = fs.mkdtempSync(path.join(os.tmpdir(), 'ks-geholt-'));
@@ -356,9 +363,15 @@ async function holen(server, quelle, { melde = () => {} } = {}) {
   await new Promise((fertig, scheitern) => {
     const p = spawn('scp', ['-q', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=accept-new', `${server.ssh}:${entfernt}`, lokal]);
     let f = '';
+    const stopp = () => p.kill('SIGTERM');
+    signal?.addEventListener('abort', stopp, { once: true });
     p.stderr.on('data', (b) => { f += b; });
     p.on('error', scheitern);
-    p.on('close', (code) => (code === 0 ? fertig() : scheitern(new Error(`Holen gescheitert: ${f.trim()}`))));
+    p.on('close', (code) => {
+      signal?.removeEventListener('abort', stopp);
+      if (signal?.aborted) return scheitern(s.abbruch('Holen abgebrochen.'));
+      return code === 0 ? fertig() : scheitern(new Error(`Holen gescheitert: ${f.trim()}`));
+    });
   });
   return lokal;
 }
@@ -368,7 +381,8 @@ async function holen(server, quelle, { melde = () => {} } = {}) {
  * (archiv/<name>.war.vor-<anlass>-<zeit>), dann tauschen und warten, bis WildFly
  * es gestartet oder abgelehnt hat. Im Live-Modus (Ordner statt Datei) wird nichts getauscht.
  */
-async function installieren(server, war, { anlass = 'tausch', sekunden = 180, melde = () => {} } = {}) {
+async function installieren(server, war, { anlass = 'tausch', sekunden = 180, melde = () => {}, signal } = {}) {
+  const halt = (wann) => { if (signal?.aborted) throw s.abbruch(wann); };
   const a = `${server.kieselstein.replace(/\/$/, '')}/tools`;
   const d = `${a}/deployments`;
   const name = path.basename(war);
@@ -382,14 +396,25 @@ async function installieren(server, war, { anlass = 'tausch', sekunden = 180, me
   if (st.tools[name.replace(/\.war$/, '')]?.zustand === 'live') throw new Error(`${name} läuft dort im Live-Modus – erst beenden.`);
   const marke = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '').replace(/^(\d{8})(\d{4})$/, '$1-$2');
   const sauber = String(anlass).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'tausch';
+  halt(`Abgebrochen, auf ${NAME[server.stufe]} hat sich nichts geändert.`);
   melde(`${NAME[server.stufe]}: altes ${name} ins Archiv …`);
   await s.pflicht(server, `mkdir -p ${s.q(a + '/archiv')} && if [ -f ${s.q(d + '/' + name)} ]; then cp ${s.q(d + '/' + name)} ${s.q(`${a}/archiv/${name}.vor-${sauber}-${marke}`)}; fi`);
   melde(`${NAME[server.stufe]}: ${name} hochladen …`);
-  await s.hochladen(server, war, `${d}/.${name}.neu`);
+  try {
+    await s.hochladen(server, war, `${d}/.${name}.neu`, signal);
+    halt('x');
+  } catch (e) {
+    // halb hochgeladenes Paket weg – das laufende bleibt, wie es war
+    await s.ausfuehren(server, `rm -f ${s.q(`${d}/.${name}.neu`)}`).catch(() => {});
+    if (e.abbruch) throw s.abbruch(`Abgebrochen, auf ${NAME[server.stufe]} läuft weiter das bisherige ${name}.`);
+    throw e;
+  }
+  // ab hier ist der Tausch nicht mehr aufzuhalten: kurzer Schritt, danach nur noch Warten
   await s.pflicht(server, `cd ${s.q(d)} && rm -f ${s.q(name)}.deployed ${s.q(name)}.failed ${s.q(name)}.skipdeploy ${s.q(name)}.undeployed `
     + `&& mv ${s.q('.' + name + '.neu')} ${s.q(name)} && touch ${s.q(name + '.dodeploy')}`);
   const beginn = Date.now();
   while (Date.now() - beginn < sekunden * 1000) {
+    halt(`Warten abgebrochen. Das neue ${name} ist schon auf ${NAME[server.stufe]} und startet dort weiter – „Neu prüfen" zeigt, ob es läuft; das alte liegt im Archiv.`);
     const r = await s.ausfuehren(server, `cd ${s.q(d)}; if [ -e ${s.q(name + '.failed')} ]; then echo FEHLER; head -c 1500 ${s.q(name + '.failed')}; `
       + `elif [ -e ${s.q(name + '.deployed')} ] && [ ! -e ${s.q(name + '.dodeploy')} ] && [ ! -e ${s.q(name + '.isdeploying')} ]; then echo OK; else echo WARTEN; fi`);
     if (r.aus.startsWith('OK')) {
