@@ -18,6 +18,26 @@ Tool-Server, Basisschicht, Toolbox, Vorlage, VS-Code-Erweiterung und Dokumentati
 - Tool-Projekte liegen standardmäßig unter `tools/projekte/<name>` der ersten Stufe, jedes mit eigenem
   Git-Repository; `server/`, `deployments/`, `archiv/`, `config/` und `logs/` gehören dem Tool-Server.
 
+## Windows-Server
+
+Dieselben Schritte gibt es als PowerShell, fuer Server ohne Bash (`einrichten.ps1`, `start.ps1`,
+`stopp.ps1`, `status.ps1`, `dienst.ps1`; im Installationspaket neben den `.sh`-Fassungen):
+
+```powershell
+.\einrichten.ps1 C:\kieselstein -Stufe test -KieselsteinServer erp-test:8080 -PortVersatz 300
+.\start.ps1 -Hintergrund        # http://<rechner>:8380/
+.\dienst.ps1 einrichten         # beim Rechnerstart mitstarten (Administrator)
+```
+
+Unterschiede zur Bash-Fassung: WildFly kommt als ZIP statt als tar.gz, der Client wird mit dem
+mitgelieferten `tar.exe` entpackt (Windows 10 bzw. Server 2019 und neuer), laufende Prozesse werden
+ueber die Befehlszeile in `Win32_Process` erkannt statt ueber `pgrep`, und statt eines Dienstes
+richtet `dienst.ps1` eine geplante Aufgabe beim Rechnerstart ein. Die Ausgabe von `status.ps1` ist
+Zeile fuer Zeile dieselbe wie die von `status.sh`, damit die Erweiterung sie lesen kann.
+
+Die VS-Code-Erweiterung spielt bisher nur ueber SSH und Bash ein; auf Windows wird der Ordner
+einmal kopiert und `einrichten.ps1` dort ausgefuehrt.
+
 ## Aufbau
 
 - `tool-server/` – richtet neben einer Kieselstein-Installation den Ordner `tools/` ein

@@ -36,6 +36,8 @@ tasks.register('paket', Tar) {
     compression = Compression.GZIP
     into(name) {
         from('tool-server') { include '*.sh', 'module.xml'; filePermissions { unix('rwxr-xr-x') } }
+        // Windows: dieselben Schritte als PowerShell, fuer Server ohne Bash
+        from('tool-server') { include '*.ps1' }
         from(project(':toolbox').tasks.named('war'))
         from(resources.text.fromString(basiskitVersion)) { rename { 'VERSION' } }
     }
