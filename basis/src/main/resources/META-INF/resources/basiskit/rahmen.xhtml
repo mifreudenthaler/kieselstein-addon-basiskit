@@ -27,7 +27,7 @@
     <p:ajaxExceptionHandler type="javax.faces.application.ViewExpiredException" onexception="window.location.reload()"/>
     <div class="ks-kopf">
         <a href="/"><h:graphicImage library="basiskit" name="kieselstein-logo.png" styleClass="ks-logo" alt="Kieselstein ERP"/></a>
-        <span class="ks-titel">#{titel}</span>
+        <a class="ks-titel" href="#{request.contextPath}/" title="Zur Startseite dieses Tools">#{titel}</a>
         <h:outputText styleClass="ks-stufe" value="#{rahmen.stufeText}" rendered="#{rahmen.test}"/>
         <h:outputText styleClass="ks-stufe ks-live" value="Live" rendered="#{rahmen.live}" title="Live-Modus: Änderungen aus dem Editor erscheinen von selbst"/>
         <ui:fragment rendered="#{sitzung.angemeldet}">
