@@ -21,8 +21,8 @@ if [ "${1:-}" = "--hintergrund" ]; then
   exit 0
 fi
 
-# Java wie Kieselstein auf diesem Server (1.1.x: Java 11, 2.x: Java 21) – die Tools sind
-# für Java 11 gebaut und laufen mit beiden. Reihenfolge: Einstellung TOOL_JDK, das Java
+# Java wie Kieselstein auf diesem Server (ab 2.1: Java 25) – Tools und Client-Bibliotheken
+# sind Java-25-Bytecode. Reihenfolge: Einstellung TOOL_JDK, das Java
 # des laufenden Kieselstein, ein JDK neben Kieselstein, ~/.kieselstein/jdk, java im Pfad.
 JDK=${TOOL_JDK:-}
 if [ -z "$JDK" ]; then
@@ -32,7 +32,7 @@ if [ -z "$JDK" ]; then
   [ -x "$KS_JAVA" ] && JDK=$(dirname "$(dirname "$KS_JAVA")")
 fi
 [ -n "$JDK" ] || JDK=$(ls -d "$TOOLS"/../dist/jdk* "$TOOLS"/../jdk* 2>/dev/null | head -1 || true)
-[ -n "$JDK" ] || JDK=$(ls -d "$HOME"/.kieselstein/jdk/*jdk21* 2>/dev/null | head -1 || true)
+[ -n "$JDK" ] || JDK=$(ls -d "$HOME"/.kieselstein/jdk/*jdk25* 2>/dev/null | head -1 || true)
 [ -n "$JDK" ] && export JAVA_HOME="$JDK"
 NAECHSTE=${NAECHSTE_STUFE_URL:-${PRODUKTION_URL:-}}
 

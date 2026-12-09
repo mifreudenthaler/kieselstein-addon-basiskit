@@ -35,7 +35,7 @@ while [ $# -gt 0 ]; do
 done
 case "${STUFE:-test}" in entwicklung|test|produktion) ;; *) echo "Stufe: entwicklung, test oder produktion" >&2; exit 2 ;; esac
 
-WILDFLY_VERSION=26.1.2.Final
+WILDFLY_VERSION=41.0.0.Final
 WILDFLY_ARCHIV=${WILDFLY_ARCHIV:-$HOME/.cache/kieselstein-tool/wildfly-$WILDFLY_VERSION.tar.gz}
 WILDFLY_URL=https://github.com/wildfly/wildfly/releases/download/$WILDFLY_VERSION/wildfly-$WILDFLY_VERSION.tar.gz
 BASISKIT_VERSION=$(cat "$HIER/VERSION" 2>/dev/null || echo entwicklung)
@@ -65,7 +65,20 @@ fi
 trap '[ -n "$AUFRAEUMEN" ] && rm -rf "$AUFRAEUMEN"' EXIT
 ls "$LIB"/kieselstein-ejb-*.jar >/dev/null 2>&1 || { echo "In $LIB fehlt kieselstein-ejb-*.jar" >&2; exit 1; }
 
-# 2. WildFly – unverändert aus dem offiziellen Archiv
+# 2. WildFly – unverändert aus dem offiziellen Archiv. Liegt noch ein Tool-Server einer anderen
+#    WildFly-Version da (etwa 26 aus der Zeit vor Kieselstein 2.1), kommt er ins Archiv; Einstellungen,
+#    Tools, Protokolle und Messwerte liegen außerhalb von server/ und bleiben.
+if [ -d "$SERVER" ] && ! grep -q "$WILDFLY_VERSION" "$SERVER/version.txt" 2>/dev/null; then
+  ALT="$TOOLS/archiv/server-$(grep -oE '[0-9]+\.[0-9]+\.[0-9]+\.Final' "$SERVER/version.txt" 2>/dev/null | head -1 || echo alt)-$(date +%Y%m%d-%H%M%S)"
+  echo "Tool-Server auf WildFly $WILDFLY_VERSION umstellen, alter Server nach $ALT"
+  mv "$SERVER" "$ALT"
+  # Was der alte Server schon eingesetzt hatte, setzt der neue frisch ein
+  for w in "$TOOLS"/deployments/*.war; do
+    [ -f "$w" ] || continue
+    rm -f "$w.deployed" "$w.failed" "$w.undeployed"
+    touch "$w.dodeploy"
+  done
+fi
 if [ ! -d "$SERVER" ]; then
   if [ ! -f "$WILDFLY_ARCHIV" ]; then
     mkdir -p "$(dirname "$WILDFLY_ARCHIV")"
@@ -124,7 +137,7 @@ STUFE=test
 KIESELSTEIN_SERVER=localhost:8080
 # Versatz zu den WildFly-Standardports: 200 -> http 8280, Verwaltung 10190
 PORT_VERSATZ=200
-# Java (leer: dasselbe wie das laufende Kieselstein – 1.1.x Java 11, 2.x Java 21)
+# Java (leer: dasselbe wie das laufende Kieselstein – ab 2.1 Java 25)
 TOOL_JDK=
 # Toolbox der nächsten Stufe (Test -> Produktion), leer in der Produktion
 NAECHSTE_STUFE_URL=

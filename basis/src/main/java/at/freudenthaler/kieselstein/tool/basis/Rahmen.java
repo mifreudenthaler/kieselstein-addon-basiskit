@@ -3,11 +3,11 @@ package at.freudenthaler.kieselstein.tool.basis;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 
-import javax.enterprise.context.RequestScoped;
-import javax.inject.Inject;
-import javax.faces.context.FacesContext;
-import javax.inject.Named;
-import javax.servlet.http.HttpServletRequest;
+import jakarta.enterprise.context.RequestScoped;
+import jakarta.inject.Inject;
+import jakarta.faces.context.FacesContext;
+import jakarta.inject.Named;
+import jakarta.servlet.http.HttpServletRequest;
 
 /** Was der gemeinsame Rahmen über die Seite wissen muss. */
 @Named

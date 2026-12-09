@@ -4,7 +4,7 @@
 set -euo pipefail
 HIER=$(cd "$(dirname "$0")" && pwd)
 cd "$HIER/.."
-[ -x "${JAVA_HOME:-}/bin/java" ] || JAVA_HOME=$(ls -d "$HOME"/.kieselstein/jdk/*jdk21* | head -1)
+[ -x "${JAVA_HOME:-}/bin/java" ] || JAVA_HOME=$(ls -d "$HOME"/.kieselstein/jdk/*jdk25* | head -1)
 export JAVA_HOME
 ./gradlew -q --console=plain paket ${KS_CLIENT_LIB:+-PksClientLib=$KS_CLIENT_LIB}
 # Vorlage für neue Tool-Projekte (ein Tool = ein Repository): Vorlage, Gradle, Basisschicht als Bibliothek

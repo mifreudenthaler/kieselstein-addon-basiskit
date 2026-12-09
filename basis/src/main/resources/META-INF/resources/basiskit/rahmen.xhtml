@@ -12,8 +12,8 @@
 -->
 <!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml"
-      xmlns:h="http://xmlns.jcp.org/jsf/html"
-      xmlns:ui="http://xmlns.jcp.org/jsf/facelets"
+      xmlns:h="jakarta.faces.html"
+      xmlns:ui="jakarta.faces.facelets"
       xmlns:p="http://primefaces.org/ui"
       lang="de">
 <ui:insert name="metadaten"/>
@@ -24,7 +24,7 @@
 </h:head>
 <h:body>
     <!-- Abgelaufene Seite bei einem Ajax-Knopf: neu laden statt stumm nichts tun (ohne Ajax: Fehlerseite /basiskit/abgelaufen) -->
-    <p:ajaxExceptionHandler type="javax.faces.application.ViewExpiredException" onexception="window.location.reload()"/>
+    <p:ajaxExceptionHandler type="jakarta.faces.application.ViewExpiredException" onexception="window.location.reload()"/>
     <div class="ks-kopf">
         <a href="/"><h:graphicImage library="basiskit" name="kieselstein-logo.png" styleClass="ks-logo" alt="Kieselstein ERP"/></a>
         <a class="ks-titel" href="#{request.contextPath}/" title="Zur Startseite dieses Tools">#{titel}</a>

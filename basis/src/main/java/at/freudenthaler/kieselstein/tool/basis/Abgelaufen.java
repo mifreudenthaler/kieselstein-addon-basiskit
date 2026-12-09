@@ -3,9 +3,9 @@ package at.freudenthaler.kieselstein.tool.basis;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
-import javax.servlet.http.HttpServlet;
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpServlet;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 /**
  * Statt der Fehlerseite „Ansicht konnte nicht wiederhergestellt werden": Ist der Stand einer
@@ -24,7 +24,7 @@ public class Abgelaufen extends HttpServlet {
     protected void service(HttpServletRequest req, HttpServletResponse res) throws IOException {
         // Als Fehlerseite (Weiterleitung im Server) steht im Browser noch die Adresse der Seite – die neu laden.
         // Direkt aufgerufen (PrimeFaces leitet bei Formularen ohne Ajax hierher um): zurück, woher man kam.
-        boolean alsFehlerseite = req.getAttribute("javax.servlet.error.request_uri") != null;
+        boolean alsFehlerseite = req.getAttribute("jakarta.servlet.error.request_uri") != null;
         String ziel = alsFehlerseite ? null : zurueck(req);
         String laden = ziel == null ? "location.replace(location.href)" : "location.replace(" + js(ziel) + ")";
         res.setStatus(HttpServletResponse.SC_OK);

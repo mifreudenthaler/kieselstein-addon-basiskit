@@ -199,12 +199,12 @@ async function einrichten(server, alle, { paketDatei, schluessel, melde = () => 
 
   // WildFly-Archiv: liegt es dort nicht und hat die Maschine hier eins, wird es mitgebracht –
   // Kundenserver haben oft kein Internet.
-  const wildfly = path.join(os.homedir(), '.cache', 'kieselstein-tool', 'wildfly-26.1.2.Final.tar.gz');
-  const hatWildfly = (await ausfuehren(server, `test -d ${q(ks + '/tools/server')} || test -f ~/.cache/kieselstein-tool/wildfly-26.1.2.Final.tar.gz`)).code === 0;
+  const wildfly = path.join(os.homedir(), '.cache', 'kieselstein-tool', 'wildfly-41.0.0.Final.tar.gz');
+  const hatWildfly = (await ausfuehren(server, `test -d ${q(ks + '/tools/server')} || test -f ~/.cache/kieselstein-tool/wildfly-41.0.0.Final.tar.gz`)).code === 0;
   if (!hatWildfly && fs.existsSync(wildfly)) {
-    melde(`${STUFEN_NAME[server.stufe]}: WildFly übertragen (einmalig, ca. 220 MB) …`);
+    melde(`${STUFEN_NAME[server.stufe]}: WildFly übertragen (einmalig, ca. 250 MB) …`);
     await pflicht(server, 'mkdir -p ~/.cache/kieselstein-tool');
-    await hochladen(server, wildfly, '~/.cache/kieselstein-tool/wildfly-26.1.2.Final.tar.gz');
+    await hochladen(server, wildfly, '~/.cache/kieselstein-tool/wildfly-41.0.0.Final.tar.gz');
   }
 
   melde(`${STUFEN_NAME[server.stufe]}: Paket übertragen …`);

@@ -5,12 +5,12 @@ import java.sql.Timestamp;
 import java.util.Locale;
 import java.util.Map;
 
-import javax.annotation.PreDestroy;
-import javax.enterprise.context.SessionScoped;
-import javax.faces.context.ExternalContext;
-import javax.faces.context.FacesContext;
-import javax.inject.Named;
-import javax.servlet.http.Cookie;
+import jakarta.annotation.PreDestroy;
+import jakarta.enterprise.context.SessionScoped;
+import jakarta.faces.context.ExternalContext;
+import jakarta.faces.context.FacesContext;
+import jakarta.inject.Named;
+import jakarta.servlet.http.Cookie;
 
 import com.lp.server.benutzer.service.LogonFac;
 import com.lp.server.system.service.TheClientDto;

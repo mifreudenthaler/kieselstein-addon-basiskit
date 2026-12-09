@@ -3,12 +3,12 @@ package at.freudenthaler.kieselstein.tool.toolbox;
 import java.io.IOException;
 import java.util.Locale;
 
-import javax.enterprise.context.RequestScoped;
-import javax.faces.application.FacesMessage;
-import javax.faces.context.ExternalContext;
-import javax.faces.context.FacesContext;
-import javax.inject.Inject;
-import javax.inject.Named;
+import jakarta.enterprise.context.RequestScoped;
+import jakarta.faces.application.FacesMessage;
+import jakarta.faces.context.ExternalContext;
+import jakarta.faces.context.FacesContext;
+import jakarta.inject.Inject;
+import jakarta.inject.Named;
 
 import at.freudenthaler.kieselstein.tool.basis.Kieselstein;
 import at.freudenthaler.kieselstein.tool.basis.Sitzung;

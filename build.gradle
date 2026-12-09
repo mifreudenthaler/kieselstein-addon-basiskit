@@ -2,24 +2,25 @@
 //
 // Gebaut wird gegen die Schnittstellen der Kieselstein-Version des Kunden:
 // die Client-Bibliotheken dieser Version (kieselstein-ejb, kieselstein-common).
-// Vorgabe ist der lokale Client 2.0.0; anders mit -PksClientLib=/pfad/zur/lib.
+// Vorgabe ist der lokale Client 2.1.4; anders mit -PksClientLib=/pfad/zur/lib.
 ext {
-    ksClientLib = findProperty('ksClientLib') ?: "${System.getProperty('user.home')}/.kieselstein/clients/2.0.0/lib"
+    ksClientLib = findProperty('ksClientLib') ?: "${System.getProperty('user.home')}/.kieselstein/clients/2.1.4/lib"
     kieselsteinApi = files(fileTree(ksClientLib) { include 'kieselstein-ejb-*.jar', 'kieselstein-common-*.jar' })
 }
 
 // Version des Basiskits (Tool-Server, Toolbox, Basisschicht) – steht im Paket und in der Toolbox.
-ext.basiskitVersion = '0.3.0'
+ext.basiskitVersion = '1.0.0'
 
 subprojects {
     apply plugin: 'java'
     group = 'at.freudenthaler.kieselstein.tool'
     version = '0.1.0'
     repositories { mavenCentral() }
-    java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }
-    // Bytecode für Java 11: Der Tool-Server läuft mit dem Java seines Kieselstein –
-    // 1.1.x mit Java 11, 2.x mit Java 21. Java 11 prüft auch, dass nur dessen API benutzt wird.
-    tasks.withType(JavaCompile).configureEach { options.release = 11 }
+    // Ab Kieselstein 2.1: Java 25, Jakarta EE 11 (WildFly 41). Die Client-Bibliotheken
+    // von 2.1 sind Java-25-Bytecode, also bauen und laufen die Tools ebenfalls mit Java 25.
+    // Für Kieselstein bis 2.0 (javax, WildFly 26) gilt der Zweig 0.x des Basiskits.
+    java { toolchain { languageVersion = JavaLanguageVersion.of(25) } }
+    tasks.withType(JavaCompile).configureEach { options.release = 25 }
     tasks.withType(JavaCompile).configureEach {
         options.encoding = 'UTF-8'
         options.compilerArgs += ['-proc:none']

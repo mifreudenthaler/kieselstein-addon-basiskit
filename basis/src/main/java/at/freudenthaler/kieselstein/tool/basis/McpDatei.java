@@ -1,7 +1,7 @@
 package at.freudenthaler.kieselstein.tool.basis;
 
-import javax.json.JsonObject;
-import javax.json.JsonValue;
+import jakarta.json.JsonObject;
+import jakarta.json.JsonValue;
 
 /**
  * Eine Datei als Ergebnis eines MCP-Werkzeugs, etwa ein Angebot als PDF.

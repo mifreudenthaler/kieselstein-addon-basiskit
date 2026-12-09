@@ -26,7 +26,7 @@ $ErrorActionPreference = 'Stop'
 $HIER = Split-Path -Parent $MyInvocation.MyCommand.Path
 $KS = (Resolve-Path $KieselsteinOrdner).Path
 
-$WILDFLY_VERSION = '26.1.2.Final'
+$WILDFLY_VERSION = '41.0.0.Final'
 $WILDFLY_ARCHIV = if ($env:WILDFLY_ARCHIV) { $env:WILDFLY_ARCHIV }
                   else { Join-Path $env:LOCALAPPDATA "kieselstein-tool\wildfly-$WILDFLY_VERSION.zip" }
 $WILDFLY_URL = "https://github.com/wildfly/wildfly/releases/download/$WILDFLY_VERSION/wildfly-$WILDFLY_VERSION.zip"
@@ -65,7 +65,17 @@ if (-not (Get-ChildItem "$ClientLib\kieselstein-ejb-*.jar" -ErrorAction Silently
 }
 
 try {
-  # 2. WildFly - unveraendert aus dem offiziellen Archiv
+  # 2. WildFly - unveraendert aus dem offiziellen Archiv. Ein Tool-Server einer anderen
+  #    WildFly-Version (etwa 26 vor Kieselstein 2.1) kommt ins Archiv; Einstellungen und Tools bleiben.
+  if ((Test-Path $SERVER) -and -not (Select-String -Path "$SERVER\version.txt" -SimpleMatch $WILDFLY_VERSION -Quiet -ErrorAction SilentlyContinue)) {
+    $alt = "$TOOLS\archiv\server-alt-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+    Write-Output "Tool-Server auf WildFly $WILDFLY_VERSION umstellen, alter Server nach $alt"
+    Move-Item $SERVER $alt
+    Get-ChildItem "$TOOLS\deployments\*.war" -ErrorAction SilentlyContinue | ForEach-Object {
+      Remove-Item "$($_.FullName).deployed", "$($_.FullName).failed", "$($_.FullName).undeployed" -ErrorAction SilentlyContinue
+      New-Item -ItemType File -Force "$($_.FullName).dodeploy" | Out-Null
+    }
+  }
   if (-not (Test-Path $SERVER)) {
     if (-not (Test-Path $WILDFLY_ARCHIV)) {
       New-Item -ItemType Directory -Force -Path (Split-Path -Parent $WILDFLY_ARCHIV) | Out-Null
@@ -121,7 +131,7 @@ try {
       'KIESELSTEIN_SERVER=localhost:8080',
       '# Versatz zu den WildFly-Standardports: 200 -> http 8280, Verwaltung 10190',
       'PORT_VERSATZ=200',
-      '# Java (leer: dasselbe wie das laufende Kieselstein - 1.1.x Java 11, 2.x Java 21)',
+      '# Java (leer: dasselbe wie das laufende Kieselstein - ab 2.1 Java 25)',
       'TOOL_JDK=',
       '# Toolbox der naechsten Stufe (Test -> Produktion), leer in der Produktion',
       'NAECHSTE_STUFE_URL='

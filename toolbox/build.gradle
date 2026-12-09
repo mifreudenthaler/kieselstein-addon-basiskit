@@ -4,8 +4,8 @@ version = rootProject.basiskitVersion
 
 dependencies {
     implementation project(':basis')
-    implementation 'org.primefaces:primefaces:15.0.6'
-    compileOnly 'javax:javaee-api:8.0.1'
+    implementation 'org.primefaces:primefaces:15.0.6:jakarta'
+    compileOnly 'jakarta.platform:jakarta.jakartaee-api:11.0.0'
     compileOnly rootProject.kieselsteinApi
 }
 
@@ -14,6 +14,7 @@ war {
 }
 
 processResources {
-    inputs.property('version', project.version)
-    filesMatching('tool.properties') { expand(version: project.version) }
+    def v = project.version
+    inputs.property('version', v)
+    filesMatching('tool.properties') { expand(version: v) }
 }

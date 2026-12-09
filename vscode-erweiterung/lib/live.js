@@ -96,7 +96,7 @@ class Live {
     const webxml = path.join(this.ziel, 'WEB-INF', 'web.xml');
     if (fs.existsSync(webxml)) {
       let x = fs.readFileSync(webxml, 'utf8');
-      x = x.replace(/(<param-name>javax\.faces\.PROJECT_STAGE<\/param-name>\s*<param-value>)[^<]*/, '$1Development')
+      x = x.replace(/(<param-name>(?:jakarta|javax)\.faces\.PROJECT_STAGE<\/param-name>\s*<param-value>)[^<]*/, '$1Development')
         .replace(/(<param-name>com\.sun\.faces\.defaultResourceMaxAge<\/param-name>\s*<param-value>)[^<]*/, '$10');
       fs.writeFileSync(webxml, x);
     }

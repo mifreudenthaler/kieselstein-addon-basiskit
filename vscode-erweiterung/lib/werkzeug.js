@@ -152,12 +152,12 @@ function basiskitAktualisieren(vorlage, wurzel) {
   return { alt, neu: version };
 }
 
-/** JDK 21 finden: Einstellung, sonst das von Kieselstein. */
+/** JDK 25 finden (Kieselstein 2.1, Gradle 9): Einstellung, sonst das von Kieselstein. */
 function jdk(vorgabe) {
   if (vorgabe && fs.existsSync(path.join(vorgabe, 'bin', 'java'))) return vorgabe;
   const basis = path.join(require('node:os').homedir(), '.kieselstein', 'jdk');
   if (fs.existsSync(basis)) {
-    const treffer = fs.readdirSync(basis).find((d) => /jdk21/.test(d));
+    const treffer = fs.readdirSync(basis).find((d) => /jdk25/.test(d));
     if (treffer) return path.join(basis, treffer);
   }
   return process.env.JAVA_HOME || null;

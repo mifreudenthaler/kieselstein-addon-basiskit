@@ -11,7 +11,7 @@ if ! laeuft; then
 fi
 JDK=${TOOL_JDK:-}
 [ -n "$JDK" ] || JDK=$(ls -d "$TOOLS"/../dist/jdk* "$TOOLS"/../jdk* 2>/dev/null | head -1 || true)
-[ -n "$JDK" ] || JDK=$(ls -d "$HOME"/.kieselstein/jdk/*jdk21* 2>/dev/null | head -1 || true)
+[ -n "$JDK" ] || JDK=$(ls -d "$HOME"/.kieselstein/jdk/*jdk25* 2>/dev/null | head -1 || true)
 [ -n "$JDK" ] && export JAVA_HOME="$JDK"
 "$TOOLS/server/bin/jboss-cli.sh" --connect \
   --controller="localhost:$((9990 + ${PORT_VERSATZ:-200}))" --command=":shutdown" >/dev/null

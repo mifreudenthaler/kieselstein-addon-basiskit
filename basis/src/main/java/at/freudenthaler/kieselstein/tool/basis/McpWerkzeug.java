@@ -2,9 +2,9 @@ package at.freudenthaler.kieselstein.tool.basis;
 
 import java.io.StringReader;
 
-import javax.json.Json;
-import javax.json.JsonObject;
-import javax.json.JsonValue;
+import jakarta.json.Json;
+import jakarta.json.JsonObject;
+import jakarta.json.JsonValue;
 
 import com.lp.server.system.service.TheClientDto;
 
@@ -38,8 +38,8 @@ public final class McpWerkzeug {
     private final String beschreibung;
     private final String recht;
     private final boolean schreibt;
-    private final javax.json.JsonObjectBuilder eigenschaften = Json.createObjectBuilder();
-    private final javax.json.JsonArrayBuilder pflicht = Json.createArrayBuilder();
+    private final jakarta.json.JsonObjectBuilder eigenschaften = Json.createObjectBuilder();
+    private final jakarta.json.JsonArrayBuilder pflicht = Json.createArrayBuilder();
     private Ausfuehrung ausfuehrung;
 
     private McpWerkzeug(String name, String beschreibung, String recht, boolean schreibt) {
@@ -79,7 +79,7 @@ public final class McpWerkzeug {
 
     /** Ein Parameter mit Schema als JSON-Text – für verschachtelte Angaben bequemer. */
     public McpWerkzeug parameterSchema(String name, String schemaJson, boolean erforderlich) {
-        try (javax.json.JsonReader r = Json.createReader(new StringReader(schemaJson))) {
+        try (jakarta.json.JsonReader r = Json.createReader(new StringReader(schemaJson))) {
             return parameter(name, r.readObject(), erforderlich);
         }
     }
@@ -202,7 +202,7 @@ public final class McpWerkzeug {
             }
         }
 
-        public javax.json.JsonArray liste(String name) {
+        public jakarta.json.JsonArray liste(String name) {
             return hat(name) ? roh.getJsonArray(name) : JsonValue.EMPTY_JSON_ARRAY;
         }
     }

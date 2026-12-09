@@ -41,7 +41,8 @@ einmal kopiert und `einrichten.ps1` dort ausgefuehrt.
 ## Aufbau
 
 - `tool-server/` – richtet neben einer Kieselstein-Installation den Ordner `tools/` ein
-  (WildFly 26.1.2 aus dem offiziellen Archiv, eigene Konfiguration, Kieselstein-Schnittstellen
+  (WildFly 41.0.0 aus dem offiziellen Archiv, ab Basiskit 1.0 für Kieselstein 2.1 mit Java 25 und Jakarta EE 11;
+  Kieselstein bis 2.0 bleibt auf Basiskit 0.x mit WildFly 26, eigene Konfiguration, Kieselstein-Schnittstellen
   als Modul `kieselstein.client`, Start- und Stoppskript):
 
   ```

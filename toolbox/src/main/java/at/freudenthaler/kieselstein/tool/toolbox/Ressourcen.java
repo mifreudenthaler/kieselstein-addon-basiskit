@@ -15,11 +15,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-import javax.faces.application.FacesMessage;
-import javax.faces.context.FacesContext;
-import javax.faces.view.ViewScoped;
-import javax.inject.Inject;
-import javax.inject.Named;
+import jakarta.faces.application.FacesMessage;
+import jakarta.faces.context.FacesContext;
+import jakarta.faces.view.ViewScoped;
+import jakarta.inject.Inject;
+import jakarta.inject.Named;
 import javax.management.MBeanServer;
 import javax.management.ObjectName;
 
@@ -158,7 +158,7 @@ public class Ressourcen implements Serializable {
                         gruppe = "Basisschicht (alle Tools)";
                     } else if (klasse.startsWith("com.lp.") || klasse.startsWith("com.heliumv.")) {
                         gruppe = "Kieselstein-Datenobjekte (alle Tools)";
-                    } else if (klasse.startsWith("org.primefaces.") || klasse.startsWith("com.sun.faces.") || klasse.startsWith("javax.faces.")) {
+                    } else if (klasse.startsWith("org.primefaces.") || klasse.startsWith("com.sun.faces.") || klasse.startsWith("jakarta.faces.")) {
                         gruppe = "Oberfläche (JSF, PrimeFaces)";
                     } else {
                         gruppe = "Tool-Server und Java";

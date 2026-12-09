@@ -14,19 +14,18 @@ def ksClientLib = findProperty('ksClientLib') ?: "${rootDir}/.kieselstein-client
 
 repositories { mavenCentral() }
 
-java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }
-// Bytecode für Java 11: Der Tool-Server läuft mit dem Java seines Kieselstein –
-// 1.1.x mit Java 11, 2.x mit Java 21. Java 11 prüft auch, dass nur dessen API benutzt wird.
+// Kieselstein 2.1: Java 25 und Jakarta EE 11 (WildFly 41), wie die Client-Bibliotheken.
+java { toolchain { languageVersion = JavaLanguageVersion.of(25) } }
 tasks.withType(JavaCompile).configureEach {
-    options.release = 11
+    options.release = 25
     options.encoding = 'UTF-8'
     options.compilerArgs += ['-proc:none']
 }
 
 dependencies {
     implementation files("basiskit/basis-${basiskitVersion}.jar")
-    implementation 'org.primefaces:primefaces:15.0.6'
-    compileOnly 'javax:javaee-api:8.0.1'
+    implementation 'org.primefaces:primefaces:15.0.6:jakarta'
+    compileOnly 'jakarta.platform:jakarta.jakartaee-api:11.0.0'
     compileOnly fileTree(ksClientLib) { include 'kieselstein-ejb-*.jar', 'kieselstein-common-*.jar' }
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
@@ -47,9 +46,10 @@ def gitKennung = { ->
 }()
 
 processResources {
-    inputs.property('version', project.version)
+    def v = project.version
+    inputs.property('version', v)
     inputs.property('commit', gitKennung)
-    filesMatching('tool.properties') { expand(version: project.version, commit: gitKennung) }
+    filesMatching('tool.properties') { expand(version: v, commit: gitKennung) }
 }
 
 war {

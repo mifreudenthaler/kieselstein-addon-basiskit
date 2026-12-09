@@ -1,7 +1,7 @@
 package at.freudenthaler.kieselstein.tool.basis;
 
-import javax.json.JsonObject;
-import javax.json.JsonValue;
+import jakarta.json.JsonObject;
+import jakarta.json.JsonValue;
 
 /**
  * Ein Verweis auf eine Ressource als Ergebnis eines Werkzeugs (MCP: resource_link).

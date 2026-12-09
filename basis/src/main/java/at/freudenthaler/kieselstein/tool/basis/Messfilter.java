@@ -3,13 +3,13 @@ package at.freudenthaler.kieselstein.tool.basis;
 import java.io.IOException;
 import java.lang.management.ManagementFactory;
 
-import javax.servlet.Filter;
-import javax.servlet.FilterChain;
-import javax.servlet.ServletException;
-import javax.servlet.ServletRequest;
-import javax.servlet.ServletResponse;
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
+import jakarta.servlet.Filter;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.ServletRequest;
+import jakarta.servlet.ServletResponse;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 /**
  * Misst jede Anfrage an ein Tool und hält ein Tool im Zaum.
@@ -45,7 +45,7 @@ public class Messfilter implements Filter {
         res.setCharacterEncoding("UTF-8");
         String pfad = anfrage.getRequestURI();
         // Bilder, Stile, Skripte und die Abfrage des Live-Modus zählen nicht – sie sagen nichts über das Tool.
-        if (pfad.contains("/javax.faces.resource/") || pfad.endsWith("/basiskit/live")) {
+        if (pfad.contains("/jakarta.faces.resource/") || pfad.endsWith("/basiskit/live")) {
             kette.doFilter(req, res);
             return;
         }
